@@ -373,6 +373,10 @@ class CertificateController extends Controller
             'nama' => $student->name,
             'nis' => $student->nis ?? '-',
             'nomor' => sprintf('PKL/%d/%04d', $end->year, $student->id),
+            'industri' => $student->industries?->name ?? '-',
+            'tanggal' => $end->translatedFormat('d F Y'),
+            'pembimbing_industri' => $student->industries?->pembimbing?->name ?? $student->industries?->pembimbingNormatif?->name ?? '-',
+            'pembimbing_sekolah' => $student->industries?->teachers?->name ?? '-',
             'industri' => $student->industries->name ?? '-',
             'tanggal' => $end->translatedFormat('d F Y'),
         ];
