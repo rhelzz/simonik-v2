@@ -31,6 +31,7 @@ type IndustryRow = {
     npwp: string | null;
     pembimbing: string | null;
     complete: boolean;
+    signature_url: string | null;
 };
 
 type Props = {
@@ -60,6 +61,8 @@ export default function IndustryDudiIndex({
     const [search, setSearch] = useState(filters.search || '');
     const [selectedIndustry, setSelectedIndustry] =
         useState<IndustryRow | null>(null);
+    const [signatureIndustry, setSignatureIndustry] =
+        useState<IndustryRow | null>(null);
 
     const handleSearch = (e: React.FormEvent) => {
         e.preventDefault();
@@ -79,39 +82,39 @@ export default function IndustryDudiIndex({
     };
 
     return (
-        <AppLayout title="Rekapan Profil Industri (e-Rapor)">
+        <AppLayout title="Pengaturan Akun">
             <div className="space-y-6">
-                {/* Header & Export Bar */}
-                <div className="flex flex-col gap-4 sm:flex-row sm:items-center sm:justify-between">
-                    <div>
-                        <div className="flex items-center gap-2">
-                            <Link
-                                href="/profile"
-                                className="text-xs font-semibold text-muted hover:text-ink"
-                            >
-                                Profil
-                            </Link>
-                            <span className="text-xs text-muted">/</span>
-                            <span className="text-xs font-bold text-primary">
-                                Profil Industri
-                            </span>
-                        </div>
-                        <h1 className="mt-1 text-2xl font-extrabold tracking-tight text-ink">
-                            Rekapan Profil Industri (DUDI)
-                        </h1>
-                        <p className="text-sm text-muted">
-                            Data kelengkapan profil industri untuk kebutuhan
-                            sinkronisasi e-Rapor Kemendikdasmen.
-                        </p>
-                    </div>
-
-                    <a
-                        href="/admin/profil-industri/export"
-                        className="inline-flex items-center justify-center gap-2 rounded-2xl bg-emerald-600 px-5 py-2.5 text-sm font-semibold text-white shadow-xs transition-colors hover:bg-emerald-700"
+                {/* Tab Navigation matching /profile */}
+                <div className="flex flex-col gap-4 border-b border-line sm:flex-row sm:items-center sm:justify-between">
+                    <nav
+                        className="flex items-center gap-6"
+                        aria-label="Tab Pengaturan Akun"
                     >
-                        <Download className="size-4" />
-                        Export XLSX
-                    </a>
+                        <Link
+                            href="/profile"
+                            className="inline-flex items-center gap-2 border-b-2 border-transparent pb-3 text-sm font-semibold text-muted transition-colors hover:text-ink"
+                        >
+                            <User className="size-4" />
+                            Informasi Akun
+                        </Link>
+                        <span className="inline-flex items-center gap-2 border-b-2 border-primary pb-3 text-sm font-semibold text-primary">
+                            <Building2 className="size-4" />
+                            Profil Industri
+                            <span className="rounded-full bg-primary-soft px-2 py-0.5 text-[11px] font-bold text-primary">
+                                Rekapan e-Rapor
+                            </span>
+                        </span>
+                    </nav>
+
+                    <div className="pb-2">
+                        <a
+                            href="/admin/profil-industri/export"
+                            className="inline-flex items-center justify-center gap-2 rounded-2xl bg-emerald-600 px-4 py-2 text-xs font-semibold text-white shadow-xs transition-colors hover:bg-emerald-700"
+                        >
+                            <Download className="size-4" />
+                            Export XLSX
+                        </a>
+                    </div>
                 </div>
 
                 {/* 3 Metric Cards */}
@@ -274,13 +277,16 @@ export default function IndustryDudiIndex({
                                     <th className="px-5 py-3.5 text-right">
                                         Aksi
                                     </th>
+                                    <th className="px-5 py-3.5 text-center">
+                                        TTD Digital
+                                    </th>
                                 </tr>
                             </thead>
                             <tbody className="divide-y divide-line">
                                 {industries.data.length === 0 ? (
                                     <tr>
                                         <td
-                                            colSpan={6}
+                                            colSpan={7}
                                             className="px-5 py-12 text-center text-sm text-muted"
                                         >
                                             Tidak ada data industri yang cocok.
@@ -369,11 +375,31 @@ export default function IndustryDudiIndex({
                                                             item,
                                                         )
                                                     }
-                                                    className="inline-flex items-center gap-1.5 rounded-xl border border-line bg-canvas/60 px-3 py-1.5 text-xs font-semibold text-ink transition-colors hover:border-primary hover:text-primary"
+                                                    className="inline-flex items-center gap-1.5 whitespace-nowrap rounded-xl border border-line bg-canvas/60 px-3 py-1.5 text-xs font-semibold text-ink transition-colors hover:border-primary hover:text-primary"
                                                 >
                                                     <Eye className="size-3.5" />
                                                     Detail 15 Field
                                                 </button>
+                                            </td>
+                                            <td className="px-5 py-4 text-center">
+                                                {item.signature_url ? (
+                                                    <button
+                                                        type="button"
+                                                        onClick={() =>
+                                                            setSignatureIndustry(
+                                                                item,
+                                                            )
+                                                        }
+                                                        className="inline-flex items-center gap-1.5 whitespace-nowrap rounded-xl border border-line bg-canvas/60 px-3 py-1.5 text-xs font-semibold text-ink transition-colors hover:border-primary hover:text-primary"
+                                                    >
+                                                        <Eye className="size-3.5" />
+                                                        Lihat
+                                                    </button>
+                                                ) : (
+                                                    <span className="whitespace-nowrap text-xs text-muted">
+                                                        Belum ada
+                                                    </span>
+                                                )}
                                             </td>
                                         </tr>
                                     ))
@@ -560,6 +586,59 @@ export default function IndustryDudiIndex({
                             >
                                 Tutup
                             </button>
+                        </div>
+                    </div>
+                </div>
+            )}
+
+            {/* Modal TTD Digital Industri */}
+            {signatureIndustry && signatureIndustry.signature_url && (
+                <div className="fixed inset-0 z-50 flex items-center justify-center bg-black/60 p-4 backdrop-blur-xs">
+                    <div className="w-full max-w-md rounded-3xl border border-line bg-surface p-6 shadow-2xl">
+                        <div className="flex items-start justify-between border-b border-line pb-4">
+                            <div>
+                                <h2 className="font-display text-lg font-bold text-ink">
+                                    TTD Digital Industri
+                                </h2>
+                                <p className="mt-0.5 text-xs text-muted">
+                                    {signatureIndustry.name}
+                                </p>
+                            </div>
+                            <button
+                                type="button"
+                                onClick={() => setSignatureIndustry(null)}
+                                className="rounded-xl p-1 text-muted hover:bg-canvas hover:text-ink"
+                            >
+                                <XCircle className="size-5" />
+                            </button>
+                        </div>
+
+                        <div className="mt-5 flex justify-center rounded-2xl border border-line bg-white p-4">
+                            <img
+                                src={signatureIndustry.signature_url}
+                                alt={`TTD Digital ${signatureIndustry.name}`}
+                                className="max-h-48 object-contain"
+                            />
+                        </div>
+
+                        <div className="mt-6 flex items-center justify-end gap-2">
+                            <button
+                                type="button"
+                                onClick={() => setSignatureIndustry(null)}
+                                className="rounded-xl border border-line px-4 py-2 text-xs font-semibold text-ink hover:bg-canvas"
+                            >
+                                Tutup
+                            </button>
+                            <a
+                                href={signatureIndustry.signature_url}
+                                download={`ttd-${signatureIndustry.name
+                                    .toLowerCase()
+                                    .replace(/[^a-z0-9]+/g, '-')}.png`}
+                                className="inline-flex items-center gap-1.5 rounded-xl bg-primary px-5 py-2 text-xs font-semibold text-white hover:bg-primary-hover"
+                            >
+                                <Download className="size-3.5" />
+                                Download Image
+                            </a>
                         </div>
                     </div>
                 </div>
