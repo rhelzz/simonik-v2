@@ -19,6 +19,7 @@ import {
     HardHat,
     HeartPulse,
     LayoutDashboard,
+    LayoutTemplate,
     ListChecks,
     MailCheck,
     Megaphone,
@@ -51,6 +52,7 @@ import { index as guidesIndex } from '@/actions/App/Http/Controllers/GuideContro
 import { index as industriesIndex } from '@/actions/App/Http/Controllers/IndustryController';
 import { index as journalMonitorIndex } from '@/actions/App/Http/Controllers/JournalMonitorController';
 import { index as kaprogsIndex } from '@/actions/App/Http/Controllers/KaprogController';
+import { edit as landingCmsEdit } from '@/actions/App/Http/Controllers/LandingPageCmsController';
 import { index as leaveRequestsIndex } from '@/actions/App/Http/Controllers/LeaveRequestController';
 import { show as myIndustryShow } from '@/actions/App/Http/Controllers/MyIndustryController';
 import { index as parentsIndex } from '@/actions/App/Http/Controllers/ParentController';
@@ -336,6 +338,12 @@ export const navSections: NavSection[] = [
                 label: 'Website Settings',
                 icon: Globe,
                 href: websiteSettingsEdit.url(),
+                roles: ['admin'],
+            },
+            {
+                label: 'Landing Page CMS',
+                icon: LayoutTemplate,
+                href: landingCmsEdit.url(),
                 roles: ['admin'],
             },
             {

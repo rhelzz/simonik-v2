@@ -165,40 +165,48 @@ export function Select({
                     style={{ maxHeight: 'calc(3 * 2.75rem + 0.75rem)' }}
                     className="absolute top-full z-30 mt-2 w-full space-y-0.5 overflow-y-auto rounded-xl border border-line bg-surface p-1.5 shadow-xl shadow-ink/10"
                 >
-                    {options.map((option, index) => {
-                        const isSelected = option.value === value;
-                        const isActive = index === activeIndex;
+                    {options.length === 0 ? (
+                        <li className="px-3 py-2 text-center text-xs text-muted">
+                            Tidak ada pilihan tersedia
+                        </li>
+                    ) : (
+                        options.map((option, index) => {
+                            const isSelected = option.value === value;
+                            const isActive = index === activeIndex;
 
-                        return (
-                            <li key={option.value}>
-                                <button
-                                    type="button"
-                                    role="option"
-                                    aria-selected={isSelected}
-                                    onMouseEnter={() => setActiveIndex(index)}
-                                    onClick={() => commit(index)}
-                                    className={cn(
-                                        'flex w-full items-center gap-2 rounded-lg px-3 py-2 text-left text-sm transition-colors',
-                                        isActive
-                                            ? 'bg-primary-soft text-primary'
-                                            : 'text-ink/80',
-                                    )}
-                                >
-                                    {option.hint && (
-                                        <span className="shrink-0">
-                                            {option.hint}
+                            return (
+                                <li key={option.value}>
+                                    <button
+                                        type="button"
+                                        role="option"
+                                        aria-selected={isSelected}
+                                        onMouseEnter={() =>
+                                            setActiveIndex(index)
+                                        }
+                                        onClick={() => commit(index)}
+                                        className={cn(
+                                            'flex w-full items-center gap-2 rounded-lg px-3 py-2 text-left text-sm transition-colors',
+                                            isActive
+                                                ? 'bg-primary-soft text-primary'
+                                                : 'text-ink/80',
+                                        )}
+                                    >
+                                        {option.hint && (
+                                            <span className="shrink-0">
+                                                {option.hint}
+                                            </span>
+                                        )}
+                                        <span className="flex-1 truncate">
+                                            {option.label}
                                         </span>
-                                    )}
-                                    <span className="flex-1 truncate">
-                                        {option.label}
-                                    </span>
-                                    {isSelected && (
-                                        <Check className="size-4 shrink-0 text-primary" />
-                                    )}
-                                </button>
-                            </li>
-                        );
-                    })}
+                                        {isSelected && (
+                                            <Check className="size-4 shrink-0 text-primary" />
+                                        )}
+                                    </button>
+                                </li>
+                            );
+                        })
+                    )}
                 </ul>
             )}
         </div>

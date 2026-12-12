@@ -1,8 +1,9 @@
 import { Link } from '@inertiajs/react';
 import { ArrowRight, BadgeCheck, MapPin, Sparkles } from 'lucide-react';
 import { create as login } from '@/actions/App/Http/Controllers/Auth/AuthenticatedSessionController';
+import type { LandingHero } from '@/types/landing-cms';
 
-export function Hero() {
+export function Hero({ data }: { data: LandingHero }) {
     return (
         <section className="relative py-10 lg:py-16">
             {/* Warm coral + primary wash to lift the hero out of the cool lavender canvas */}
@@ -19,12 +20,12 @@ export function Hero() {
                 <div className="rise">
                     <span className="inline-flex items-center gap-2 rounded-full bg-accent/15 px-4 py-1.5 text-xs font-semibold text-accent">
                         <Sparkles className="size-3.5" />
-                        Sistem Monitoring PKL Sekolah
+                        {data.badge}
                     </span>
                     <h1 className="mt-6 text-4xl font-extrabold tracking-tight text-balance text-ink sm:text-5xl lg:text-6xl">
-                        Pantau PKL siswa,{' '}
+                        {data.headlinePrefix}{' '}
                         <span className="relative whitespace-nowrap text-primary">
-                            satu layar
+                            {data.headlineHighlight}
                             <svg
                                 aria-hidden
                                 viewBox="0 0 300 12"
@@ -42,30 +43,26 @@ export function Hero() {
                         </span>
                     </h1>
                     <p className="mt-6 max-w-lg text-base leading-relaxed text-muted lg:text-lg">
-                        Absensi, jurnal kegiatan, penempatan industri, dan
-                        verifikasi pembimbing dalam satu tempat agar sekolah,
-                        guru, dan mitra industri memantau PKL secara real-time.
+                        {data.description}
                     </p>
                     <div className="mt-8 flex flex-wrap items-center gap-3">
                         <Link
                             href={login.url()}
                             className="inline-flex items-center gap-2 rounded-xl bg-accent px-7 py-3.5 text-sm font-semibold text-white shadow-lg shadow-accent/30 transition-all hover:brightness-95 active:translate-y-px"
                         >
-                            Masuk ke SIMONIK
+                            {data.primaryCtaLabel}
                             <ArrowRight className="size-4" />
                         </Link>
                         <a
                             href="#fitur"
                             className="inline-flex items-center gap-2 rounded-xl border border-line bg-surface px-7 py-3.5 text-sm font-semibold text-ink/80 transition-colors hover:bg-primary-soft hover:text-primary active:translate-y-px"
                         >
-                            Lihat fitur
+                            {data.secondaryCtaLabel}
                         </a>
                     </div>
                 </div>
 
                 <div className="rise-delay relative mx-auto w-full max-w-sm lg:max-w-none">
-                    {/* Contextual imagery — placeholder. Swap for a real photo of students
-                        on placement / a teacher reviewing attendance. */}
                     <div className="relative overflow-hidden rounded-4xl bg-primary-soft shadow-xl shadow-primary/10">
                         <img
                             src="/images/hero-section.jpg"
@@ -87,18 +84,18 @@ export function Hero() {
                             </span>
                             <div>
                                 <p className="text-sm font-semibold text-ink">
-                                    Kehadiran terverifikasi
+                                    {data.floatingCardTitle}
                                 </p>
                                 <p className="flex items-center gap-1 text-xs text-muted">
                                     <MapPin className="size-3" />
-                                    07:28 · di lokasi industri
+                                    {data.floatingCardSubtitle}
                                 </p>
                             </div>
                         </div>
                     </div>
 
                     <div className="absolute -top-4 -right-3 rounded-2xl bg-accent px-4 py-3 text-sm font-semibold text-white shadow-lg shadow-accent/30">
-                        100% terpantau
+                        {data.floatingBadgeText}
                     </div>
                 </div>
             </div>

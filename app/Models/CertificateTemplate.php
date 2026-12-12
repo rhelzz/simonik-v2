@@ -33,7 +33,20 @@ class CertificateTemplate extends Model
     use HasFactory;
 
     /** Field yang dapat ditaruh di template; nilainya diisi dari data siswa. */
-    public const FIELDS = ['nama', 'nis', 'nomor', 'industri', 'tanggal', 'pembimbing_industri', 'pembimbing_sekolah', 'custom'];
+    public const FIELDS = [
+        'nama',
+        'nis',
+        'nomor',
+        'jurusan',
+        'industri',
+        'alamat_industri',
+        'tanggal_mulai',
+        'tanggal_selesai',
+        'tanggal',
+        'pembimbing_industri',
+        'pembimbing_sekolah',
+        'custom',
+    ];
 
     /** Pilihan font yang cocok untuk sertifikat (dimuat di app.blade.php). */
     public const FONTS = [
@@ -81,16 +94,28 @@ class CertificateTemplate extends Model
     }
 
     /**
-     * URL publik gambar latar dari path tersimpan.
+     * URL publik gambar latar dari path tersimpan (storage publik atau aset bawaan di public/images).
      *
      * @return Attribute<string|null, never>
      */
     protected function background(): Attribute
     {
         return Attribute::make(
-            get: fn (): ?string => $this->background_path
-                ? asset("/storage/{$this->background_path}")
-                : null,
+            get: function (): ?string {
+                if (! $this->background_path) {
+                    return null;
+                }
+
+                if (
+                    str_starts_with($this->background_path, 'http')
+                    || str_starts_with($this->background_path, '/')
+                    || str_starts_with($this->background_path, 'images/')
+                ) {
+                    return asset($this->background_path);
+                }
+
+                return asset("/storage/{$this->background_path}");
+            },
         );
     }
 

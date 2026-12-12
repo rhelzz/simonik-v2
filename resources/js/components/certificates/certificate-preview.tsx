@@ -1,5 +1,8 @@
 import { ImageOff } from 'lucide-react';
+import type { CSSProperties, ReactNode } from 'react';
 import { cn } from '@/lib/utils';
+
+export type FontWeight = 'normal' | 'medium' | 'semibold' | 'bold';
 
 export type PreviewAnchor = {
     text: string;
@@ -9,6 +12,9 @@ export type PreviewAnchor = {
     align: 'left' | 'center' | 'right';
     color: string;
     font?: string;
+    weight?: FontWeight;
+    maxWidth?: number | null;
+    lineHeight?: number | null;
 };
 
 export type PreviewSignature = {
@@ -17,6 +23,66 @@ export type PreviewSignature = {
     y: number;
     width: number;
 };
+
+export const fontWeightClass: Record<FontWeight, string> = {
+    normal: 'font-normal',
+    medium: 'font-medium',
+    semibold: 'font-semibold',
+    bold: 'font-bold',
+};
+
+/** Render bold inline markup `**teks**` secara aman tanpa HTML mentah. */
+export function renderFormattedText(text: string): ReactNode {
+    const parts = text.split(/(\*\*[^*]+\*\*)/g);
+
+    return parts.map((part, index) => {
+        if (part.startsWith('**') && part.endsWith('**') && part.length > 4) {
+            return (
+                <strong key={index} className="font-bold">
+                    {part.slice(2, -2)}
+                </strong>
+            );
+        }
+
+        return part;
+    });
+}
+
+export function anchorStyle(
+    item: Pick<
+        PreviewAnchor,
+        | 'x'
+        | 'y'
+        | 'size'
+        | 'align'
+        | 'color'
+        | 'font'
+        | 'maxWidth'
+        | 'lineHeight'
+    >,
+): CSSProperties {
+    return {
+        left: `${item.x}%`,
+        top: `${item.y}%`,
+        transform: `translate(${
+            item.align === 'center'
+                ? '-50%'
+                : item.align === 'right'
+                  ? '-100%'
+                  : '0'
+        }, -50%)`,
+        fontSize: `${item.size}cqw`,
+        color: item.color,
+        textAlign: item.align,
+        fontFamily: `'${item.font ?? 'Poppins'}', serif`,
+        ...(item.maxWidth
+            ? {
+                  width: `${item.maxWidth}%`,
+                  lineHeight: item.lineHeight ?? 1.45,
+              }
+            : {}),
+    };
+}
 
 /**
  * Render latar sertifikat + teks ter-anchor + TTD digital. Posisi x/y dalam
@@ -61,24 +127,16 @@ export function CertificatePreview({
                 {items.map((item, index) => (
                     <span
                         key={index}
-                        className="absolute leading-tight font-semibold whitespace-nowrap"
-                        style={{
-                            left: `${item.x}%`,
-                            top: `${item.y}%`,
-                            transform: `translate(${
-                                item.align === 'center'
-                                    ? '-50%'
-                                    : item.align === 'right'
-                                      ? '-100%'
-                                      : '0'
-                            }, -50%)`,
-                            fontSize: `${item.size}cqw`,
-                            color: item.color,
-                            textAlign: item.align,
-                            fontFamily: `'${item.font ?? 'Poppins'}', serif`,
-                        }}
+                        className={cn(
+                            'absolute leading-tight',
+                            fontWeightClass[item.weight ?? 'semibold'],
+                            item.maxWidth
+                                ? 'whitespace-pre-line'
+                                : 'whitespace-nowrap',
+                        )}
+                        style={anchorStyle(item)}
                     >
-                        {item.text}
+                        {renderFormattedText(item.text)}
                     </span>
                 ))}
                 {signature && (

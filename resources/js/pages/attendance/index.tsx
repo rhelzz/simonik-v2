@@ -18,50 +18,29 @@ import {
     show as showUrl,
 } from '@/actions/App/Http/Controllers/AttendanceController';
 import { ApprovalStatus } from '@/components/approval-status';
+import { MobileAttendance } from '@/components/attendance/mobile-attendance';
 import type { EmotionKey } from '@/components/photo-capture';
 import { EMOTION_INFO, PhotoCapture } from '@/components/photo-capture';
 import { Modal } from '@/components/ui/modal';
 import { Pagination } from '@/components/ui/pagination';
 import { AppLayout } from '@/layouts/app-layout';
 import { attendanceLabel, attendanceStyle } from '@/lib/attendance';
+import {
+    getAttendanceStatus,
+    requestCurrentLocation,
+} from '@/lib/attendance-helpers';
+import type {
+    AttendanceIndustry,
+    AttendanceRecord,
+} from '@/lib/attendance-helpers';
 import { cn } from '@/lib/utils';
 import type { Paginated } from '@/types';
-
-type AttendanceRecord = {
-    id: number;
-    date: string;
-    dateLabel: string;
-    status: string | null;
-    arrivalTime: string | null;
-    departureTime: string | null;
-    isLate: boolean;
-    lateMinutes: number | null;
-    isSuspect: boolean;
-    mode: string | null;
-    approval: {
-        id: number;
-        status: 'pending' | 'approved' | 'rejected';
-        approver_role: string | null;
-        note: string | null;
-    } | null;
-    absenceReason: string | null;
-    image: string | null;
-    emotion: EmotionKey | null;
-    departureImage: string | null;
-    departureEmotion: EmotionKey | null;
-    latitude: string | null;
-    longitude: string | null;
-};
 
 type AttendanceIndexProps = {
     today: AttendanceRecord | null;
     history: Paginated<AttendanceRecord>;
     todayLabel: string;
-    industry: {
-        name: string;
-        jam_masuk: string | null;
-        jam_pulang: string | null;
-    } | null;
+    industry: AttendanceIndustry | null;
 };
 
 function EmotionBadge({ emotion }: { emotion: EmotionKey }) {
@@ -75,22 +54,6 @@ function EmotionBadge({ emotion }: { emotion: EmotionKey }) {
     );
 }
 
-function getAttendanceStatus(row: AttendanceRecord): string {
-    const raw = (row.status ?? '').toLowerCase();
-
-    if (raw === 'hadir' || raw === 'masuk') {
-        if (row.isLate || (row.lateMinutes !== null && row.lateMinutes > 0)) {
-            return 'terlambat';
-        }
-
-        if (!row.departureTime) {
-            return 'belum-lengkap';
-        }
-    }
-
-    return row.status ?? '';
-}
-
 export default function AttendanceIndex({
     today,
     history,
@@ -99,7 +62,13 @@ export default function AttendanceIndex({
 }: AttendanceIndexProps) {
     return (
         <AppLayout title="Absen Foto + Geo">
-            <div className="grid gap-5 lg:grid-cols-5">
+            <MobileAttendance
+                today={today}
+                history={history}
+                todayLabel={todayLabel}
+                industry={industry}
+            />
+            <div className="hidden gap-5 lg:grid lg:grid-cols-5">
                 <div className="lg:col-span-2">
                     <TodayCard
                         today={today}
@@ -402,46 +371,17 @@ function CheckOutPanel() {
     const hasLocation = form.data.latitude !== '' && form.data.longitude !== '';
 
     function captureLocation() {
-        if (!navigator.geolocation) {
-            setGeoError('Geolokasi tidak didukung browser ini.');
-
-            return;
-        }
-
-        if (!window.isSecureContext) {
-            setGeoError(
-                'Geolokasi memerlukan HTTPS. Untuk dev lokal: akses via http://localhost:8000, atau buka chrome://flags/#unsafely-treat-insecure-origin-as-secure dan tambahkan URL ini.',
-            );
-
-            return;
-        }
-
         setGeoLoading(true);
         setGeoError(null);
-        navigator.geolocation.getCurrentPosition(
-            (pos) => {
-                form.setData((oldData) => ({
-                    ...oldData,
-                    latitude: String(pos.coords.latitude),
-                    longitude: String(pos.coords.longitude),
-                    gps_accuracy: String(pos.coords.accuracy),
-                }));
+        requestCurrentLocation(
+            (coords) => {
+                form.setData((oldData) => ({ ...oldData, ...coords }));
                 setGeoLoading(false);
             },
-            (err) => {
-                if (err.code === err.PERMISSION_DENIED) {
-                    setGeoError(
-                        'Akses lokasi ditolak. Izinkan akses lokasi di browser.',
-                    );
-                } else if (err.code === err.TIMEOUT) {
-                    setGeoError('Waktu habis mengambil lokasi. Coba lagi.');
-                } else {
-                    setGeoError('Gagal mengambil lokasi. Pastikan GPS aktif.');
-                }
-
+            (msg) => {
+                setGeoError(msg);
                 setGeoLoading(false);
             },
-            { enableHighAccuracy: true, timeout: 10000 },
         );
     }
 
@@ -550,46 +490,17 @@ function CheckInPanel() {
     const hasLocation = form.data.latitude !== '' && form.data.longitude !== '';
 
     function captureLocation() {
-        if (!navigator.geolocation) {
-            setGeoError('Geolokasi tidak didukung browser ini.');
-
-            return;
-        }
-
-        if (!window.isSecureContext) {
-            setGeoError(
-                'Geolokasi memerlukan HTTPS. Untuk dev lokal: akses via http://localhost:8000, atau buka chrome://flags/#unsafely-treat-insecure-origin-as-secure dan tambahkan URL ini.',
-            );
-
-            return;
-        }
-
         setGeoLoading(true);
         setGeoError(null);
-        navigator.geolocation.getCurrentPosition(
-            (pos) => {
-                form.setData((oldData) => ({
-                    ...oldData,
-                    latitude: String(pos.coords.latitude),
-                    longitude: String(pos.coords.longitude),
-                    gps_accuracy: String(pos.coords.accuracy),
-                }));
+        requestCurrentLocation(
+            (coords) => {
+                form.setData((oldData) => ({ ...oldData, ...coords }));
                 setGeoLoading(false);
             },
-            (err) => {
-                if (err.code === err.PERMISSION_DENIED) {
-                    setGeoError(
-                        'Akses lokasi ditolak. Izinkan akses lokasi di browser.',
-                    );
-                } else if (err.code === err.TIMEOUT) {
-                    setGeoError('Waktu habis mengambil lokasi. Coba lagi.');
-                } else {
-                    setGeoError('Gagal mengambil lokasi. Pastikan GPS aktif.');
-                }
-
+            (msg) => {
+                setGeoError(msg);
                 setGeoLoading(false);
             },
-            { enableHighAccuracy: true, timeout: 10000 },
         );
     }
 

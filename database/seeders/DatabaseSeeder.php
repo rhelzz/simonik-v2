@@ -21,6 +21,7 @@ class DatabaseSeeder extends Seeder
             TagSeeder::class,
             DemoDataSeeder::class,
             StarterSeeder::class,
+            CertificateTemplateSeeder::class,
         ]);
     }
 }

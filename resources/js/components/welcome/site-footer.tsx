@@ -1,43 +1,33 @@
 import { Link } from '@inertiajs/react';
-import { GraduationCap, Globe, MapPin, Phone } from 'lucide-react';
+import { GraduationCap } from 'lucide-react';
 import { create as login } from '@/actions/App/Http/Controllers/Auth/AuthenticatedSessionController';
+import { WelcomeIcon } from '@/lib/welcome-icons';
+import type { LandingCmsData, LandingIconCard } from '@/types/landing-cms';
 
-const navGroups: { title: string; links: { label: string; href: string }[] }[] =
-    [
-        {
-            title: 'Produk',
-            links: [
-                { label: 'Fitur', href: '#fitur' },
-                { label: 'Untuk siapa', href: '#peran' },
-                { label: 'Cara kerja', href: '#alur' },
-                { label: 'FAQ', href: '#faq' },
-            ],
-        },
-        {
-            title: 'Peran',
-            links: [
-                { label: 'Sekolah & Wakasek', href: '#peran' },
-                { label: 'Guru & Pembimbing', href: '#peran' },
-                { label: 'Siswa', href: '#peran' },
-                { label: 'Industri / DUDI', href: '#peran' },
-            ],
-        },
-    ];
-
-const contacts = [
-    {
-        icon: MapPin,
-        label: 'Jl. Raya Laladon, Ds. Laladon, Kec. Ciomas, Kab. Bogor, Jawa Barat 16610',
-    },
-    { icon: Phone, label: '(0251) 8631261' },
-    {
-        icon: Globe,
-        label: 'smkn1ciomas.sch.id',
-        href: 'https://www.smkn1ciomas.sch.id',
-    },
+const productLinks = [
+    { label: 'Fitur', href: '#fitur' },
+    { label: 'Untuk siapa', href: '#peran' },
+    { label: 'Cara kerja', href: '#alur' },
+    { label: 'FAQ', href: '#faq' },
 ];
 
-export function SiteFooter() {
+export function SiteFooter({
+    data,
+    roles,
+}: {
+    data: LandingCmsData['footer'];
+    roles: LandingIconCard[];
+}) {
+    const roleLinks = roles.slice(0, 5).map((r) => ({
+        label: r.title,
+        href: '#peran',
+    }));
+
+    const navGroups = [
+        { title: 'Produk', links: productLinks },
+        { title: 'Peran', links: roleLinks },
+    ];
+
     return (
         <footer className="mt-10 border-t border-line/60 bg-surface">
             <div className="mx-auto max-w-6xl px-6 py-10">
@@ -52,14 +42,12 @@ export function SiteFooter() {
                                     SIMONIK
                                 </span>
                                 <span className="block text-xs font-medium text-muted">
-                                    SMKN 1 Ciomas
+                                    {data.schoolSubtitle}
                                 </span>
                             </span>
                         </div>
                         <p className="mt-4 max-w-xs text-sm leading-relaxed text-muted">
-                            Satu sistem untuk memantau absensi, jurnal, dan
-                            penilaian Praktik Kerja Lapangan siswa secara
-                            real-time.
+                            {data.description}
                         </p>
                         <Link
                             href={login.url()}
@@ -92,50 +80,50 @@ export function SiteFooter() {
                     <div>
                         <h3 className="text-sm font-bold text-ink">Kontak</h3>
                         <ul className="mt-4 space-y-3 text-sm text-muted">
-                            {contacts.map((contact) => {
-                                const Icon = contact.icon;
-
-                                return (
-                                    <li
-                                        key={contact.label}
-                                        className="flex items-center gap-2.5"
-                                    >
-                                        <Icon className="size-4 shrink-0 text-primary" />
-                                        {contact.href ? (
-                                            <a
-                                                href={contact.href}
-                                                target="_blank"
-                                                rel="noreferrer"
-                                                className="transition-colors hover:text-primary"
-                                            >
-                                                {contact.label}
-                                            </a>
-                                        ) : (
-                                            contact.label
-                                        )}
-                                    </li>
-                                );
-                            })}
+                            {data.contacts.map((contact, index) => (
+                                <li
+                                    key={`${contact.label}-${index}`}
+                                    className="flex items-center gap-2.5"
+                                >
+                                    <WelcomeIcon
+                                        name={contact.icon}
+                                        className="size-4 shrink-0 text-primary"
+                                    />
+                                    {contact.href ? (
+                                        <a
+                                            href={contact.href}
+                                            target="_blank"
+                                            rel="noreferrer"
+                                            className="transition-colors hover:text-primary"
+                                        >
+                                            {contact.label}
+                                        </a>
+                                    ) : (
+                                        contact.label
+                                    )}
+                                </li>
+                            ))}
                         </ul>
                     </div>
                 </div>
 
                 <div className="mt-12 flex flex-col items-center justify-between gap-3 border-t border-line/60 pt-6 text-sm text-muted sm:flex-row">
                     <span>
-                        © {new Date().getFullYear()} SIMONIK · SMKN 1 Ciomas
+                        © {new Date().getFullYear()} SIMONIK ·{' '}
+                        {data.schoolSubtitle}
                     </span>
                     <span className="flex items-center gap-4">
                         <a
-                            href="#"
+                            href="#fitur"
                             className="transition-colors hover:text-primary"
                         >
-                            Kebijakan Privasi
+                            Fitur
                         </a>
                         <a
-                            href="#"
+                            href="#faq"
                             className="transition-colors hover:text-primary"
                         >
-                            Syarat Layanan
+                            Bantuan
                         </a>
                     </span>
                 </div>

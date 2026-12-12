@@ -47,13 +47,16 @@ class CertificateTemplateRequest extends FormRequest
             ],
             'anchors' => ['required', 'array', 'min:1'],
             'anchors.*.field' => ['required', Rule::in(CertificateTemplate::FIELDS)],
-            'anchors.*.text' => ['nullable', 'string', 'max:255'],
+            'anchors.*.text' => ['nullable', 'string', 'max:2000'],
             'anchors.*.x' => ['required', 'numeric', 'between:0,100'],
             'anchors.*.y' => ['required', 'numeric', 'between:0,100'],
-            'anchors.*.size' => ['required', 'integer', 'between:1,100'],
+            'anchors.*.size' => ['required', 'numeric', 'between:0.5,100'],
             'anchors.*.align' => ['required', Rule::in(['left', 'center', 'right'])],
             'anchors.*.color' => ['required', 'string', 'max:9'],
             'anchors.*.font' => ['nullable', Rule::in(CertificateTemplate::FONTS)],
+            'anchors.*.weight' => ['nullable', Rule::in(['normal', 'medium', 'semibold', 'bold'])],
+            'anchors.*.maxWidth' => ['nullable', 'numeric', 'between:10,100'],
+            'anchors.*.lineHeight' => ['nullable', 'numeric', 'between:1,3'],
             'anchors.*.enabled' => ['required', 'boolean'],
 
             // TTD digital opsional: berkas gambar + posisi/ukuran persen.

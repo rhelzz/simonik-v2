@@ -211,7 +211,7 @@ class CertificateTemplateController extends Controller
 
     private function deleteBackground(CertificateTemplate $template): void
     {
-        if ($template->background_path) {
+        if ($template->background_path && ! str_starts_with($template->background_path, 'images/')) {
             Storage::disk('public')->delete($template->background_path);
         }
     }

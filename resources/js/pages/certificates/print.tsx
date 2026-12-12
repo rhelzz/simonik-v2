@@ -24,7 +24,6 @@ type Props = {
         anchors: PreviewAnchor[];
         signature: PreviewSignature | null;
     } | null;
-    qr: string;
 };
 
 const printCss = `@media print {
@@ -34,12 +33,7 @@ const printCss = `@media print {
     #cert-print { position: absolute; inset: 0; width: 100%; }
 }`;
 
-export default function CertificatePrint({
-    student,
-    title,
-    template,
-    qr,
-}: Props) {
+export default function CertificatePrint({ student, title, template }: Props) {
     const { auth } = usePage<SharedData>().props;
     const isStudent = auth.roles?.includes('siswa');
     const canPrint = template !== null && student.eligible;
@@ -110,17 +104,6 @@ export default function CertificatePrint({
                                 items={template.anchors}
                                 signature={template.signature}
                             />
-                            {/* QR keaslian — pojok kanan bawah sertifikat */}
-                            <div className="absolute right-[4%] bottom-[5%] flex w-[12%] flex-col items-center gap-[0.4cqw]">
-                                <img
-                                    src={qr}
-                                    alt="QR verifikasi keaslian"
-                                    className="w-full rounded-sm bg-white p-[0.4cqw] shadow-sm"
-                                />
-                                <span className="text-[1.1cqw] leading-none font-medium text-black/60">
-                                    Scan untuk verifikasi
-                                </span>
-                            </div>
                         </div>
                     </div>
                 )}

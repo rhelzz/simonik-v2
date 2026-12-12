@@ -24,6 +24,10 @@ use Illuminate\Support\Carbon;
  * @property string|null $popup_button_text
  * @property string|null $popup_button_url
  * @property int $popup_interval_minutes
+ * @property array<string, mixed>|null $landing_content
+ * @property string|null $seo_title
+ * @property string|null $seo_description
+ * @property string|null $seo_keywords
  * @property Carbon|null $created_at
  * @property Carbon|null $updated_at
  */
@@ -42,6 +46,10 @@ use Illuminate\Support\Carbon;
     'popup_button_text',
     'popup_button_url',
     'popup_interval_minutes',
+    'landing_content',
+    'seo_title',
+    'seo_description',
+    'seo_keywords',
 ])]
 class Setting extends Model
 {
@@ -57,6 +65,7 @@ class Setting extends Model
             'popup_active' => 'boolean',
             'popup_has_button' => 'boolean',
             'popup_interval_minutes' => 'integer',
+            'landing_content' => 'array',
         ];
     }
 
