@@ -15,6 +15,12 @@ import {
 import { useEffect, useRef, useState } from 'react';
 import type { FormEvent, PointerEvent as ReactPointerEvent } from 'react';
 import { index } from '@/actions/App/Http/Controllers/CertificateTemplateController';
+import {
+    anchorStyle,
+    fontWeightClass,
+    renderFormattedText,
+} from '@/components/certificates/certificate-preview';
+import type { FontWeight } from '@/components/certificates/certificate-preview';
 import { Select } from '@/components/ui/select';
 import { cn } from '@/lib/utils';
 
@@ -29,6 +35,9 @@ export type Anchor = {
     align: Align;
     color: string;
     font: string;
+    weight?: FontWeight;
+    maxWidth?: number | null;
+    lineHeight?: number | null;
     enabled: boolean;
 };
 
@@ -49,29 +58,76 @@ const fieldLabels: Record<string, string> = {
     nama: 'Nama siswa',
     nis: 'NIS',
     nomor: 'Nomor sertifikat',
+    jurusan: 'Program keahlian',
     industri: 'Industri / DUDI',
+    alamat_industri: 'Alamat industri',
+    tanggal_mulai: 'Tanggal mulai PKL',
+    tanggal_selesai: 'Tanggal selesai PKL',
     tanggal: 'Tanggal terbit',
+    pembimbing_industri: 'Pembimbing industri',
+    pembimbing_sekolah: 'Guru pembimbing',
 };
 
 const sampleValues: Record<string, string> = {
-    nama: 'Nama Siswa',
+    nama: 'NAMA SISWA PKL',
     nis: '0012345678',
     nomor: 'PKL/2026/0001',
+    jurusan: 'Pengembangan Perangkat Lunak & Gim',
     industri: 'PT Contoh Industri',
-    tanggal: '01 Juni 2026',
+    alamat_industri: 'Jl. Raya Laladon No. 12, Kab. Bogor',
+    tanggal_mulai: '01 November 2025',
+    tanggal_selesai: '01 Mei 2026',
+    tanggal: '01 Mei 2026',
+    pembimbing_industri: 'Budi Santoso',
+    pembimbing_sekolah: 'Wanda Kurniawan, S.Pd',
 };
 
-const defaultSignaturePos: SignaturePos = { x: 72, y: 82, width: 18 };
+const placeholderTokens = [
+    '{{industri}}',
+    '{{alamat_industri}}',
+    '{{tanggal_mulai}}',
+    '{{tanggal_selesai}}',
+    '{{jurusan}}',
+    '{{nis}}',
+    '{{nomor}}',
+    '{{tanggal}}',
+];
 
-const defaultAnchor = (field: string, index: number): Anchor => ({
+const weightOptions: { value: FontWeight; label: string }[] = [
+    { value: 'normal', label: 'Normal' },
+    { value: 'medium', label: 'Medium' },
+    { value: 'semibold', label: 'Semi Bold' },
+    { value: 'bold', label: 'Bold' },
+];
+
+function resolveSampleText(anchor: Anchor): string {
+    const raw =
+        anchor.field === 'custom'
+            ? anchor.text || 'Teks Bebas'
+            : (sampleValues[anchor.field] ?? anchor.field);
+
+    return raw.replace(
+        /\{\{\s*([a-z0-9_]+)\s*\}\}/gi,
+        (match, key: string) => sampleValues[key] ?? match,
+    );
+}
+
+const defaultSignaturePos: SignaturePos = { x: 75, y: 82, width: 18 };
+
+const defaultAnchor = (
+    field: string,
+    index: number,
+    defaultEnabled = false,
+): Anchor => ({
     field,
     x: 50,
-    y: 40 + index * 8,
-    size: field === 'nama' ? 6 : 3,
+    y: 40 + index * 6,
+    size: field === 'nama' ? 4 : 2,
     align: 'center',
     color: '#1f2937',
     font: field === 'nama' ? 'Playfair Display' : 'Poppins',
-    enabled: field !== 'nis',
+    weight: 'semibold',
+    enabled: defaultEnabled,
 });
 
 const clamp = (value: number, min: number, max: number) =>
@@ -129,15 +185,34 @@ export function CertificateTemplateForm({
     template?: TemplateDefaults;
     submitLabel: string;
 }) {
-    const [anchors, setAnchors] = useState<Anchor[]>(() =>
-        fields.map((field, index) => {
-            const existing = template?.anchors.find((a) => a.field === field);
+    const [anchors, setAnchors] = useState<Anchor[]>(() => {
+        const defaultActive = new Set(['nama', 'nomor', 'industri', 'tanggal']);
+        const standard = fields
+            .filter((field) => field !== 'custom')
+            .map((field, index) => {
+                const existing = template?.anchors.find(
+                    (a) => a.field === field,
+                );
 
-            return existing
-                ? { ...defaultAnchor(field, index), ...existing }
-                : defaultAnchor(field, index);
-        }),
-    );
+                return existing
+                    ? { ...defaultAnchor(field, index, false), ...existing }
+                    : defaultAnchor(
+                          field,
+                          index,
+                          !template && defaultActive.has(field),
+                      );
+            });
+
+        const customAnchors =
+            template?.anchors
+                .filter((a) => a.field === 'custom')
+                .map((a, index) => ({
+                    ...defaultAnchor('custom', index, true),
+                    ...a,
+                })) ?? [];
+
+        return [...standard, ...customAnchors];
+    });
     const [bgPreview, setBgPreview] = useState<string | null>(
         template?.background ?? null,
     );
@@ -311,8 +386,7 @@ export function CertificateTemplateForm({
         form.post(action, { forceFormData: true });
     }
 
-    const selectedIndex =
-        typeof selected === 'number' ? selected : null;
+    const selectedIndex = typeof selected === 'number' ? selected : null;
     const selectedAnchor =
         selectedIndex !== null ? anchors[selectedIndex] : undefined;
 
@@ -352,32 +426,22 @@ export function CertificateTemplateForm({
                                                 startDrag(index, event)
                                             }
                                             className={cn(
-                                                'absolute cursor-move leading-tight font-semibold whitespace-nowrap outline-2 outline-offset-2 transition-[outline-color]',
+                                                'absolute cursor-move leading-tight outline-2 outline-offset-2 transition-[outline-color]',
+                                                fontWeightClass[
+                                                    anchor.weight ?? 'semibold'
+                                                ],
+                                                anchor.maxWidth
+                                                    ? 'whitespace-pre-line'
+                                                    : 'whitespace-nowrap',
                                                 selected === index
                                                     ? 'outline-primary'
                                                     : 'outline-transparent hover:outline-primary/40',
                                             )}
-                                            style={{
-                                                left: `${anchor.x}%`,
-                                                top: `${anchor.y}%`,
-                                                transform: `translate(${
-                                                    anchor.align === 'center'
-                                                        ? '-50%'
-                                                        : anchor.align ===
-                                                            'right'
-                                                          ? '-100%'
-                                                          : '0'
-                                                }, -50%)`,
-                                                fontSize: `${anchor.size}cqw`,
-                                                color: anchor.color,
-                                                textAlign: anchor.align,
-                                                fontFamily: `'${anchor.font}', serif`,
-                                            }}
+                                            style={anchorStyle(anchor)}
                                         >
-                                            {anchor.field === 'custom'
-                                                ? anchor.text || 'Teks Bebas'
-                                                : (sampleValues[anchor.field] ??
-                                                  anchor.field)}
+                                            {renderFormattedText(
+                                                resolveSampleText(anchor),
+                                            )}
                                         </span>
                                     ) : null,
                                 )}
@@ -490,10 +554,7 @@ export function CertificateTemplateForm({
                                 type="button"
                                 onClick={() => {
                                     // Aktif & sedang terpilih -> ketuk lagi untuk sembunyikan.
-                                    if (
-                                        anchor.enabled &&
-                                        selected === index
-                                    ) {
+                                    if (anchor.enabled && selected === index) {
                                         if (anchor.field === 'custom') {
                                             removeCustomAnchor(index);
                                         } else {
@@ -545,7 +606,8 @@ export function CertificateTemplateForm({
                         <div className="flex items-center justify-between">
                             <h3 className="text-sm font-bold text-ink">
                                 {selectedAnchor.field === 'custom'
-                                    ? selectedAnchor.text?.trim() || 'Teks Bebas'
+                                    ? selectedAnchor.text?.trim() ||
+                                      'Teks Bebas'
                                     : (fieldLabels[selectedAnchor.field] ??
                                       selectedAnchor.field)}
                             </h3>
@@ -569,38 +631,75 @@ export function CertificateTemplateForm({
                         </div>
 
                         {selectedAnchor.field === 'custom' && (
-                            <label className="block space-y-1.5">
-                                <span className="text-xs font-medium text-muted">
-                                    Isi Teks
-                                </span>
-                                <input
-                                    type="text"
-                                    value={selectedAnchor.text ?? ''}
-                                    onChange={(event) =>
-                                        setAnchor(selectedIndex, {
-                                            text: event.target.value,
-                                        })
-                                    }
-                                    placeholder="Masukkan teks bebas..."
-                                    className="w-full rounded-xl border border-line bg-canvas px-3 py-2 text-sm text-ink outline-none focus:border-primary"
-                                />
-                            </label>
+                            <div className="space-y-2">
+                                <label className="block space-y-1.5">
+                                    <span className="text-xs font-medium text-muted">
+                                        Isi Teks (mendukung placeholder{' '}
+                                        <code>{'{{...}}'}</code> dan{' '}
+                                        <code>**tebal**</code>)
+                                    </span>
+                                    <textarea
+                                        rows={4}
+                                        value={selectedAnchor.text ?? ''}
+                                        onChange={(event) =>
+                                            setAnchor(selectedIndex, {
+                                                text: event.target.value,
+                                            })
+                                        }
+                                        placeholder="Masukkan teks atau paragraf..."
+                                        className="w-full rounded-xl border border-line bg-canvas px-3 py-2 text-sm text-ink outline-none focus:border-primary"
+                                    />
+                                </label>
+                                <div className="flex flex-wrap gap-1.5">
+                                    {placeholderTokens.map((token) => (
+                                        <button
+                                            key={token}
+                                            type="button"
+                                            onClick={() =>
+                                                setAnchor(selectedIndex, {
+                                                    text: `${selectedAnchor.text ?? ''}${selectedAnchor.text ? ' ' : ''}${token}`,
+                                                })
+                                            }
+                                            className="rounded-lg border border-line bg-canvas px-2 py-0.5 text-[11px] font-medium text-muted transition-colors hover:border-primary/40 hover:text-primary"
+                                        >
+                                            + {token}
+                                        </button>
+                                    ))}
+                                </div>
+                            </div>
                         )}
 
-                        <div className="space-y-1.5">
-                            <span className="text-xs font-medium text-muted">
-                                Font
-                            </span>
-                            <Select
-                                value={selectedAnchor.font}
-                                options={fontOptions}
-                                onChange={(value) =>
-                                    setAnchor(selectedIndex, {
-                                        font: value,
-                                    })
-                                }
-                                ariaLabel="Pilih font"
-                            />
+                        <div className="grid grid-cols-2 gap-3">
+                            <div className="space-y-1.5">
+                                <span className="text-xs font-medium text-muted">
+                                    Font
+                                </span>
+                                <Select
+                                    value={selectedAnchor.font}
+                                    options={fontOptions}
+                                    onChange={(value) =>
+                                        setAnchor(selectedIndex, {
+                                            font: value,
+                                        })
+                                    }
+                                    ariaLabel="Pilih font"
+                                />
+                            </div>
+                            <div className="space-y-1.5">
+                                <span className="text-xs font-medium text-muted">
+                                    Ketebalan
+                                </span>
+                                <Select
+                                    value={selectedAnchor.weight ?? 'semibold'}
+                                    options={weightOptions}
+                                    onChange={(value) =>
+                                        setAnchor(selectedIndex, {
+                                            weight: value as FontWeight,
+                                        })
+                                    }
+                                    ariaLabel="Pilih ketebalan"
+                                />
+                            </div>
                         </div>
 
                         <div className="grid grid-cols-2 gap-3">
@@ -612,7 +711,7 @@ export function CertificateTemplateForm({
                                     type="range"
                                     min={1}
                                     max={16}
-                                    step={0.5}
+                                    step={0.1}
                                     value={selectedAnchor.size}
                                     onChange={(event) =>
                                         setAnchor(selectedIndex, {
@@ -640,6 +739,50 @@ export function CertificateTemplateForm({
                         </div>
 
                         <div className="space-y-1.5">
+                            <div className="flex items-center justify-between">
+                                <span className="text-xs font-medium text-muted">
+                                    Lebar paragraf (
+                                    {selectedAnchor.maxWidth
+                                        ? `${selectedAnchor.maxWidth}%`
+                                        : '1 baris'}
+                                    )
+                                </span>
+                                <button
+                                    type="button"
+                                    onClick={() =>
+                                        setAnchor(selectedIndex, {
+                                            maxWidth: selectedAnchor.maxWidth
+                                                ? null
+                                                : 76,
+                                        })
+                                    }
+                                    className="text-xs font-semibold text-primary hover:underline"
+                                >
+                                    {selectedAnchor.maxWidth
+                                        ? 'Ubah ke 1 baris'
+                                        : 'Aktifkan multi-baris'}
+                                </button>
+                            </div>
+                            {selectedAnchor.maxWidth ? (
+                                <input
+                                    type="range"
+                                    min={20}
+                                    max={95}
+                                    step={1}
+                                    value={selectedAnchor.maxWidth}
+                                    onChange={(event) =>
+                                        setAnchor(selectedIndex, {
+                                            maxWidth: Number(
+                                                event.target.value,
+                                            ),
+                                        })
+                                    }
+                                    className="w-full accent-primary"
+                                />
+                            ) : null}
+                        </div>
+
+                        <div className="space-y-1.5">
                             <span className="text-xs font-medium text-muted">
                                 Perataan
                             </span>
@@ -652,12 +795,9 @@ export function CertificateTemplateForm({
                                             key={option.value}
                                             type="button"
                                             onClick={() =>
-                                                setAnchor(
-                                                    selectedIndex,
-                                                    {
-                                                        align: option.value,
-                                                    },
-                                                )
+                                                setAnchor(selectedIndex, {
+                                                    align: option.value,
+                                                })
                                             }
                                             aria-label={option.label}
                                             className={cn(

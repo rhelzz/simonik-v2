@@ -8,6 +8,7 @@ use App\Models\CertificateTemplate;
 use App\Models\Student;
 use App\Models\User;
 use App\Services\QrCodeGenerator;
+use Carbon\CarbonInterface;
 use Illuminate\Database\Eloquent\Builder;
 use Illuminate\Http\RedirectResponse;
 use Illuminate\Http\Request;
@@ -151,10 +152,9 @@ class CertificateController extends Controller
     }
 
     /**
-     * Template yang boleh ditugaskan manual untuk siswa ini: sertifikat
-     * individual (prestasi) selalu tersedia; sertifikat industri hanya bila
-     * milik industri tempat siswa ini magang. Global tidak ditawarkan di
-     * sini karena sudah otomatis tertera lewat {@see stampGlobalTemplates()}.
+     * Template yang boleh ditugaskan manual untuk siswa ini: sertifikat global
+     * dan individual (prestasi) tersedia untuk admin/kaprog; sertifikat
+     * industri hanya bila milik industri tempat siswa ini magang.
      *
      * @return Builder<CertificateTemplate>
      */
@@ -171,11 +171,13 @@ class CertificateController extends Controller
         }
 
         return $query->where(
-            fn (Builder $q) => $q->where('scope', CertificateTemplate::SCOPE_INDIVIDUAL)
-                ->orWhere(
-                    fn (Builder $q2) => $q2->where('scope', CertificateTemplate::SCOPE_INDUSTRY)
-                        ->where('industry_id', $student->industri_id),
-                ),
+            fn (Builder $q) => $q->whereIn('scope', [
+                CertificateTemplate::SCOPE_GLOBAL,
+                CertificateTemplate::SCOPE_INDIVIDUAL,
+            ])->orWhere(
+                fn (Builder $q2) => $q2->where('scope', CertificateTemplate::SCOPE_INDUSTRY)
+                    ->where('industry_id', $student->industri_id),
+            ),
         );
     }
 
@@ -218,6 +220,15 @@ class CertificateController extends Controller
         $user = $request->user();
         $this->authorizeView($user, $student);
         abort_unless($certificate->student_id === $student->id, 404);
+
+        $student->loadMissing([
+            'classes:id,name',
+            'departements:id,name',
+            'industries.pembimbingNormatif:id,name',
+            'industries.teachers:id,name',
+            'teachers:id,name',
+            'pkl_period:id,start_period,end_period',
+        ]);
 
         $certificate->loadMissing('certificateTemplate');
         $template = $certificate->certificateTemplate;
@@ -297,9 +308,15 @@ class CertificateController extends Controller
                 continue;
             }
 
-            $text = ($anchor['field'] ?? '') === 'custom'
+            $rawText = ($anchor['field'] ?? '') === 'custom'
                 ? (string) ($anchor['text'] ?? '')
                 : ($values[$anchor['field']] ?? '');
+
+            $text = preg_replace_callback(
+                '/\{\{\s*([a-z0-9_]+)\s*\}\}/i',
+                fn (array $matches): string => $values[$matches[1]] ?? $matches[0],
+                $rawText,
+            ) ?? $rawText;
 
             $resolved[] = [
                 'text' => $text,
@@ -309,6 +326,9 @@ class CertificateController extends Controller
                 'align' => $anchor['align'],
                 'color' => $anchor['color'],
                 'font' => $anchor['font'] ?? 'Poppins',
+                'weight' => $anchor['weight'] ?? 'semibold',
+                'maxWidth' => $anchor['maxWidth'] ?? null,
+                'lineHeight' => $anchor['lineHeight'] ?? null,
             ];
         }
 
@@ -350,7 +370,7 @@ class CertificateController extends Controller
             return null;
         }
 
-        $path = \App\Models\User::query()
+        $path = User::query()
             ->whereNotNull('signature_path')
             ->whereHas('pembimbing.industry', fn ($q) => $q->whereKey($student->industri_id))
             ->value('signature_path');
@@ -365,20 +385,46 @@ class CertificateController extends Controller
      */
     private function values(Student $student): array
     {
-        // pkl_end nullable; baca nilai mentah agar penanganan null eksplisit.
+        $rawStart = $student->getRawOriginal('pkl_start');
         $rawEnd = $student->getRawOriginal('pkl_end');
-        $end = $rawEnd !== null ? Carbon::parse($rawEnd) : Carbon::now();
+
+        $start = $rawStart !== null
+            ? Carbon::parse($rawStart)
+            : $student->pkl_period?->start_period;
+        $end = $rawEnd !== null
+            ? Carbon::parse($rawEnd)
+            : $student->pkl_period?->end_period;
+        $issued = $end ?? Carbon::now();
+
+        $industry = $student->industries;
+        $alamatIndustri = filled($industry?->alamat)
+            ? (preg_replace('/\s*\R+\s*/', ', ', trim((string) $industry->alamat)) ?? (string) $industry->alamat)
+            : '-';
 
         return [
             'nama' => $student->name,
             'nis' => $student->nis ?? '-',
-            'nomor' => sprintf('PKL/%d/%04d', $end->year, $student->id),
-            'industri' => $student->industries?->name ?? '-',
-            'tanggal' => $end->translatedFormat('d F Y'),
-            'pembimbing_industri' => $student->industries?->pembimbing?->name ?? $student->industries?->pembimbingNormatif?->name ?? '-',
-            'pembimbing_sekolah' => $student->industries?->teachers?->name ?? '-',
-            'industri' => $student->industries->name ?? '-',
-            'tanggal' => $end->translatedFormat('d F Y'),
+            'nomor' => sprintf('PKL/%d/%04d', $issued->year, $student->id),
+            'jurusan' => $student->departements->name ?? '-',
+            'industri' => $industry->name ?? '-',
+            'alamat_industri' => $alamatIndustri,
+            'tanggal_mulai' => $this->formatDate($start),
+            'tanggal_selesai' => $this->formatDate($end),
+            'tanggal' => $this->formatDate($issued),
+            'pembimbing_industri' => $industry->pembimbingNormatif->name ?? '-',
+            'pembimbing_sekolah' => $student->teachers->name ?? $industry->teachers->name ?? '-',
         ];
+    }
+
+    private function formatDate(?CarbonInterface $date): string
+    {
+        if ($date === null) {
+            return '-';
+        }
+
+        $localized = Carbon::instance($date);
+        $localized->locale('id');
+
+        return $localized->translatedFormat('d F Y');
     }
 }

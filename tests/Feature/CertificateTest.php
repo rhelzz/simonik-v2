@@ -4,8 +4,10 @@ namespace Tests\Feature;
 
 use App\Models\Certificate;
 use App\Models\CertificateTemplate;
+use App\Models\Departemen;
 use App\Models\Industry;
 use App\Models\Pembimbing;
+use App\Models\PKLPeriod;
 use App\Models\Student;
 use App\Models\User;
 use Database\Seeders\RoleSeeder;
@@ -327,5 +329,116 @@ class CertificateTest extends TestCase
             ->assertRedirect();
 
         $this->assertDatabaseMissing('certificates', ['id' => $certificate->id]);
+    }
+
+    public function test_print_autofills_placeholders_in_custom_paragraphs_and_new_fields(): void
+    {
+        $departemen = Departemen::factory()->create(['name' => 'Pengembangan Perangkat Lunak & Gim']);
+        $industry = Industry::factory()->create([
+            'name' => 'PT Maju Jaya',
+            'alamat' => 'Jl. Raya Ciomas No. 10, Kab. Bogor',
+        ]);
+        $student = Student::factory()->create([
+            'name' => 'Rasyad Helza',
+            'nis' => '0098765432',
+            'departemen_id' => $departemen->id,
+            'industri_id' => $industry->id,
+            'pkl_start' => '2025-11-01',
+            'pkl_end' => '2026-05-01',
+            'status_pkl' => 'selesai',
+        ]);
+        $template = CertificateTemplate::factory()->create([
+            'anchors' => [
+                ['field' => 'nis', 'x' => 50, 'y' => 48, 'size' => 1.5, 'align' => 'center', 'color' => '#1e293b', 'enabled' => true],
+                ['field' => 'jurusan', 'x' => 50, 'y' => 51, 'size' => 1.75, 'align' => 'center', 'color' => '#0f172a', 'enabled' => true],
+                [
+                    'field' => 'custom',
+                    'text' => 'Di {{industri}} beralamat di {{alamat_industri}} sejak {{tanggal_mulai}} sampai {{tanggal_selesai}}.',
+                    'x' => 50,
+                    'y' => 62,
+                    'size' => 1.5,
+                    'align' => 'center',
+                    'color' => '#1e293b',
+                    'weight' => 'normal',
+                    'maxWidth' => 76,
+                    'enabled' => true,
+                ],
+            ],
+        ]);
+        $certificate = Certificate::factory()->create([
+            'student_id' => $student->id,
+            'certificate_template_id' => $template->id,
+        ]);
+
+        $this->actingAs($this->user('admin'))
+            ->get("/sertifikat/{$student->id}/{$certificate->id}")
+            ->assertOk()
+            ->assertInertia(fn (Assert $page) => $page
+                ->component('certificates/print')
+                ->where('template.anchors.0.text', '0098765432')
+                ->where('template.anchors.1.text', 'Pengembangan Perangkat Lunak & Gim')
+                ->where('template.anchors.2.text', 'Di PT Maju Jaya beralamat di Jl. Raya Ciomas No. 10, Kab. Bogor sejak 01 November 2025 sampai 01 Mei 2026.')
+                ->where('template.anchors.2.maxWidth', 76)
+                ->where('template.anchors.2.weight', 'normal')
+            );
+    }
+
+    public function test_admin_can_select_global_template_in_assignable_templates(): void
+    {
+        $global = CertificateTemplate::factory()->global()->create(['name' => 'Template Global']);
+        $student = Student::factory()->create();
+
+        $this->actingAs($this->user('admin'))
+            ->get("/sertifikat/{$student->id}")
+            ->assertOk()
+            ->assertInertia(fn (Assert $page) => $page
+                ->has('templates', 1)
+                ->where('templates.0.id', $global->id)
+                ->where('templates.0.name', 'Template Global')
+            );
+    }
+
+    public function test_print_handles_immutable_period_dates_when_student_dates_are_null(): void
+    {
+        $period = PKLPeriod::factory()->create([
+            'start_period' => '2025-11-01',
+            'end_period' => '2026-05-01',
+        ]);
+        $industry = Industry::factory()->create([
+            'name' => 'PT Uji Coba',
+            'alamat' => "Jl. Contoh No. 1\nKab. Bogor",
+        ]);
+        $student = Student::factory()->create([
+            'industri_id' => $industry->id,
+            'p_k_l_period_id' => $period->id,
+            'pkl_start' => null,
+            'pkl_end' => null,
+            'status_pkl' => 'selesai',
+        ]);
+        $template = CertificateTemplate::factory()->create([
+            'anchors' => [
+                [
+                    'field' => 'custom',
+                    'text' => '{{alamat_industri}} | {{tanggal_mulai}} - {{tanggal_selesai}}',
+                    'x' => 50,
+                    'y' => 62,
+                    'size' => 1.5,
+                    'align' => 'center',
+                    'color' => '#1e293b',
+                    'enabled' => true,
+                ],
+            ],
+        ]);
+        $certificate = Certificate::factory()->create([
+            'student_id' => $student->id,
+            'certificate_template_id' => $template->id,
+        ]);
+
+        $this->actingAs($this->user('admin'))
+            ->get("/sertifikat/{$student->id}/{$certificate->id}")
+            ->assertOk()
+            ->assertInertia(fn (Assert $page) => $page
+                ->where('template.anchors.0.text', 'Jl. Contoh No. 1, Kab. Bogor | 01 November 2025 - 01 Mei 2026')
+            );
     }
 }

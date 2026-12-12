@@ -8,6 +8,7 @@ use App\Models\Industry;
 use App\Models\Pembimbing;
 use App\Models\Student;
 use App\Models\User;
+use Database\Seeders\CertificateTemplateSeeder;
 use Database\Seeders\RoleSeeder;
 use Illuminate\Foundation\Testing\RefreshDatabase;
 use Illuminate\Http\UploadedFile;
@@ -375,5 +376,53 @@ class CertificateTemplateTest extends TestCase
         $this->actingAs($user)
             ->post("/certificate-templates/{$template->id}/toggle-global")
             ->assertForbidden();
+    }
+
+    public function test_admin_can_save_multiline_paragraph_with_decimal_size(): void
+    {
+        Storage::fake('public');
+
+        $longParagraph = "Atas partisipasi dan kontribusinya dalam menyelesaikan program **Praktik Kerja Lapangan (PKL)** di {{industri}} yang beralamat di {{alamat_industri}} terhitung sejak tanggal {{tanggal_mulai}} sampai dengan {{tanggal_selesai}}.\n\nSemoga pengalaman dan keterampilan yang diperoleh selama masa pelatihan ini dapat bermanfaat bagi pengembangan karier dan masa depan.";
+
+        $this->actingAs($this->user('admin'))
+            ->post('/certificate-templates', [
+                'name' => 'Template Paragraf Panjang',
+                'background' => UploadedFile::fake()->image('bg.png', 1600, 1136),
+                'anchors' => json_encode([
+                    [
+                        'field' => 'custom',
+                        'text' => $longParagraph,
+                        'x' => 50,
+                        'y' => 62,
+                        'size' => 1.5,
+                        'align' => 'center',
+                        'color' => '#1e293b',
+                        'font' => 'Poppins',
+                        'weight' => 'normal',
+                        'maxWidth' => 76,
+                        'lineHeight' => 1.45,
+                        'enabled' => true,
+                    ],
+                ]),
+            ])
+            ->assertRedirect('/certificate-templates');
+
+        $template = CertificateTemplate::firstOrFail();
+        $this->assertSame($longParagraph, $template->anchors[0]['text']);
+        $this->assertSame(1.5, (float) $template->anchors[0]['size']);
+        $this->assertSame(76, $template->anchors[0]['maxWidth']);
+    }
+
+    public function test_certificate_template_seeder_creates_default_global_template(): void
+    {
+        $this->seed(CertificateTemplateSeeder::class);
+
+        $template = CertificateTemplate::query()
+            ->where('name', 'Sertifikat PKL SMKN 1 Ciomas')
+            ->firstOrFail();
+
+        $this->assertSame(CertificateTemplate::SCOPE_GLOBAL, $template->scope);
+        $this->assertStringEndsWith('/images/certificate-pkl-default.jpg', (string) $template->background);
+        $this->assertCount(8, $template->anchors);
     }
 }
