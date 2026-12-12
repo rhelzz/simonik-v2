@@ -10,28 +10,36 @@ import { Navbar } from '@/components/welcome/navbar';
 import { Roles } from '@/components/welcome/roles';
 import { SiteFooter } from '@/components/welcome/site-footer';
 import { Stats } from '@/components/welcome/stats';
+import type { LandingCmsData } from '@/types/landing-cms';
 
 type WelcomeProps = {
     whatsappCtaUrl: string | null;
+    cms: LandingCmsData;
 };
 
-export default function Welcome({ whatsappCtaUrl }: WelcomeProps) {
+export default function Welcome({ whatsappCtaUrl, cms }: WelcomeProps) {
     return (
         <>
-            <Head title="SIMONIK — Sistem Monitoring PKL" />
+            <Head title={cms.seo.title}>
+                <meta
+                    head-key="description"
+                    name="description"
+                    content={cms.seo.description}
+                />
+            </Head>
 
             <div className="welcome-theme min-h-screen bg-canvas text-ink">
                 <Navbar />
                 <main className="mx-auto max-w-6xl px-6">
-                    <Hero />
-                    <Stats />
-                    <Features />
-                    <Roles />
-                    <HowItWorks />
-                    <Faq />
-                    <Cta whatsappCtaUrl={whatsappCtaUrl} />
+                    <Hero data={cms.hero} />
+                    <Stats items={cms.stats} />
+                    <Features data={cms.features} />
+                    <Roles data={cms.roles} />
+                    <HowItWorks data={cms.howItWorks} />
+                    <Faq data={cms.faq} />
+                    <Cta data={cms.cta} whatsappCtaUrl={whatsappCtaUrl} />
                 </main>
-                <SiteFooter />
+                <SiteFooter data={cms.footer} roles={cms.roles.items} />
                 <div className="pointer-events-none fixed inset-x-4 bottom-4 z-50 mx-auto flex max-w-sm flex-col gap-3 sm:right-6 sm:bottom-6 sm:left-auto">
                     <DynamicPopup />
                     <PwaPrompt />

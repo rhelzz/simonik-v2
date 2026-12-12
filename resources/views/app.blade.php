@@ -5,6 +5,37 @@
         <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
 
         @php($favicon = \App\Models\Setting::query()->first(['favicon', 'updated_at']))
+        @php($seo = $page['props']['seo'] ?? null)
+        @php($jsonLd = $page['props']['jsonLd'] ?? null)
+        @php($seoTitle = is_array($seo) ? ($seo['title'] ?? config('app.name', 'SIMONIK')) : config('app.name', 'SIMONIK'))
+        @php($seoDescription = is_array($seo) ? ($seo['description'] ?? 'Sistem Monitoring Praktik Kerja Lapangan (PKL) Sekolah.') : 'Sistem Monitoring Praktik Kerja Lapangan (PKL) Sekolah.')
+        @php($seoKeywords = is_array($seo) ? ($seo['keywords'] ?? '') : '')
+        @php($ogImage = asset('images/hero-section.jpg'))
+
+        <meta name="description" content="{{ $seoDescription }}">
+        @if ($seoKeywords !== '')
+            <meta name="keywords" content="{{ $seoKeywords }}">
+        @endif
+        <meta name="robots" content="{{ is_array($seo) ? 'index, follow' : 'noindex, nofollow' }}">
+        <link rel="canonical" href="{{ url()->current() }}">
+
+        {{-- Open Graph & Twitter Card --}}
+        <meta property="og:type" content="website">
+        <meta property="og:site_name" content="SIMONIK">
+        <meta property="og:locale" content="id_ID">
+        <meta property="og:url" content="{{ url()->current() }}">
+        <meta property="og:title" content="{{ $seoTitle }}">
+        <meta property="og:description" content="{{ $seoDescription }}">
+        <meta property="og:image" content="{{ $ogImage }}">
+        <meta name="twitter:card" content="summary_large_image">
+        <meta name="twitter:title" content="{{ $seoTitle }}">
+        <meta name="twitter:description" content="{{ $seoDescription }}">
+        <meta name="twitter:image" content="{{ $ogImage }}">
+
+        @if (is_array($jsonLd))
+            <script type="application/ld+json">{!! json_encode($jsonLd, JSON_UNESCAPED_SLASHES | JSON_UNESCAPED_UNICODE) !!}</script>
+        @endif
+
         <link rel="icon" href="{{ asset($favicon?->favicon ?? 'favicon.ico') }}?v={{ $favicon?->updated_at?->timestamp }}">
         <link rel="apple-touch-icon" href="/apple-touch-icon.png">
 

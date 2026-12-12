@@ -21,6 +21,7 @@ use App\Http\Controllers\IndustryController;
 use App\Http\Controllers\IndustryDudiReportController;
 use App\Http\Controllers\JournalMonitorController;
 use App\Http\Controllers\KaprogController;
+use App\Http\Controllers\LandingPageCmsController;
 use App\Http\Controllers\LeaveRequestController;
 use App\Http\Controllers\MyIndustryController;
 use App\Http\Controllers\ParentController;
@@ -43,6 +44,7 @@ use App\Http\Controllers\WakasekController;
 use App\Http\Controllers\WebsiteSettingController;
 use App\Http\Controllers\WhatsappCtaSettingController;
 use App\Models\Setting;
+use App\Support\LandingDefaults;
 use Illuminate\Support\Facades\Auth;
 use Illuminate\Support\Facades\Route;
 use Inertia\Inertia;
@@ -53,11 +55,54 @@ Route::get('/', function () {
     }
 
     $setting = Setting::query()->first();
+    $cms = LandingDefaults::forSetting($setting);
+    $faqItems = $cms['faq']['items'] ?? [];
+
+    $jsonLd = [
+        [
+            '@context' => 'https://schema.org',
+            '@type' => 'WebApplication',
+            'name' => 'SIMONIK',
+            'applicationCategory' => 'EducationalApplication',
+            'operatingSystem' => 'Web',
+            'url' => url('/'),
+            'description' => $cms['seo']['description'],
+        ],
+    ];
+
+    if ($faqItems !== []) {
+        $jsonLd[] = [
+            '@context' => 'https://schema.org',
+            '@type' => 'FAQPage',
+            'mainEntity' => array_map(fn (array $item): array => [
+                '@type' => 'Question',
+                'name' => $item['q'],
+                'acceptedAnswer' => [
+                    '@type' => 'Answer',
+                    'text' => $item['a'],
+                ],
+            ], $faqItems),
+        ];
+    }
 
     return Inertia::render('welcome', [
         'whatsappCtaUrl' => $setting?->whatsappCtaUrl(),
+        'cms' => $cms,
+        'seo' => $cms['seo'],
+        'jsonLd' => $jsonLd,
     ]);
 })->name('home');
+
+Route::get('sitemap.xml', function () {
+    $urls = [
+        ['loc' => url('/'), 'priority' => '1.0', 'changefreq' => 'weekly'],
+        ['loc' => url('/login'), 'priority' => '0.5', 'changefreq' => 'monthly'],
+    ];
+
+    $xml = view('sitemap', ['urls' => $urls])->render();
+
+    return response($xml, 200, ['Content-Type' => 'application/xml; charset=UTF-8']);
+})->name('sitemap');
 
 // Verifikasi publik keaslian dokumen PKL (sertifikat & rapor) via QR ber-signature.
 Route::get('verifikasi/{student}', VerificationController::class)->name('verification.show');
@@ -107,6 +152,11 @@ Route::middleware('auth')->group(function () {
         Route::get('pengaturan-website', [WebsiteSettingController::class, 'edit'])->name('website-settings.edit');
         Route::put('pengaturan-website', [WebsiteSettingController::class, 'update'])->name('website-settings.update');
         Route::put('pengaturan-website/popup', [WebsiteSettingController::class, 'updatePopup'])->name('website-settings.popup.update');
+
+        // CMS Landing Page & SEO.
+        Route::get('pengaturan-landing-page', [LandingPageCmsController::class, 'edit'])->name('landing-cms.edit');
+        Route::put('pengaturan-landing-page', [LandingPageCmsController::class, 'update'])->name('landing-cms.update');
+        Route::post('pengaturan-landing-page/reset', [LandingPageCmsController::class, 'reset'])->name('landing-cms.reset');
 
         // Tombol CTA WhatsApp di landing page — nomor tujuan + template pesan.
         Route::get('pengaturan-cta-whatsapp', [WhatsappCtaSettingController::class, 'edit'])->name('whatsapp-cta.edit');

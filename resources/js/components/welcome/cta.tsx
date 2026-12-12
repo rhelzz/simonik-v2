@@ -1,12 +1,14 @@
 import { Link } from '@inertiajs/react';
 import { ArrowRight, MessageCircle } from 'lucide-react';
 import { create as login } from '@/actions/App/Http/Controllers/Auth/AuthenticatedSessionController';
+import type { LandingCmsData } from '@/types/landing-cms';
 
 type CtaProps = {
+    data: LandingCmsData['cta'];
     whatsappCtaUrl: string | null;
 };
 
-export function Cta({ whatsappCtaUrl }: CtaProps) {
+export function Cta({ data, whatsappCtaUrl }: CtaProps) {
     return (
         <section className="py-8 lg:py-10">
             <div className="reveal relative overflow-hidden rounded-4xl bg-linear-to-br from-primary via-primary to-accent px-6 py-12 text-center text-white sm:px-12">
@@ -20,18 +22,17 @@ export function Cta({ whatsappCtaUrl }: CtaProps) {
                 />
                 <div className="relative">
                     <h2 className="text-3xl font-extrabold tracking-tight text-balance sm:text-4xl">
-                        Siap memantau PKL lebih rapi?
+                        {data.title}
                     </h2>
                     <p className="mx-auto mt-4 max-w-xl text-base text-white/85">
-                        Masuk dengan akun yang diberikan sekolah untuk mulai
-                        mengelola dan memantau kegiatan PKL.
+                        {data.description}
                     </p>
                     <div className="mt-8 flex flex-wrap items-center justify-center gap-3">
                         <Link
                             href={login.url()}
                             className="inline-flex items-center gap-2 rounded-xl bg-white px-6 py-3 text-sm font-semibold text-primary shadow-lg shadow-black/10 transition-all hover:bg-primary-soft active:translate-y-px"
                         >
-                            Masuk sekarang
+                            {data.buttonLabel}
                             <ArrowRight className="size-4" />
                         </Link>
                         {whatsappCtaUrl && (
