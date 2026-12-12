@@ -46,6 +46,9 @@ class AttendanceController extends Controller
                 'name' => $industry->name,
                 'jam_masuk' => $industry->jam_masuk ? substr($industry->jam_masuk, 0, 5) : null,
                 'jam_pulang' => $industry->jam_pulang ? substr($industry->jam_pulang, 0, 5) : null,
+                'latitude' => $industry->latitude !== null ? (float) $industry->latitude : null,
+                'longitude' => $industry->longitude !== null ? (float) $industry->longitude : null,
+                'radius' => $industry->radius,
             ] : null,
         ]);
     }

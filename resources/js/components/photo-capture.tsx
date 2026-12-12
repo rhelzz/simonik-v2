@@ -123,9 +123,11 @@ function drawEmotionBadge(
 export function PhotoCapture({
     onCapture,
     disabled = false,
+    compact = false,
 }: {
     onCapture: (file: File | null, emotion?: EmotionKey | null) => void;
     disabled?: boolean;
+    compact?: boolean;
 }) {
     const videoRef = useRef<HTMLVideoElement>(null);
     const emotionRef = useRef<EmotionKey | null>(null);
@@ -366,14 +368,31 @@ export function PhotoCapture({
     }
 
     return (
-        <div className="space-y-3">
-            <div className="relative aspect-4/3 w-full overflow-hidden rounded-2xl border border-line bg-canvas">
+        <div className={compact ? 'space-y-2' : 'space-y-3'}>
+            <div
+                className={`relative w-full overflow-hidden rounded-2xl border border-line bg-canvas ${
+                    compact && !stream ? 'h-44' : 'aspect-4/3'
+                }`}
+            >
                 {preview ? (
-                    <img
-                        src={preview}
-                        alt="Pratinjau foto absen"
-                        className="size-full object-cover"
-                    />
+                    <>
+                        <img
+                            src={preview}
+                            alt="Pratinjau foto absen"
+                            className="size-full object-cover"
+                        />
+                        {compact && (
+                            <button
+                                type="button"
+                                onClick={reset}
+                                disabled={disabled}
+                                className="absolute right-2.5 bottom-2.5 inline-flex items-center gap-1.5 rounded-full bg-black/65 px-3 py-1.5 text-xs font-semibold text-white backdrop-blur-sm transition-colors hover:bg-black/80 disabled:opacity-60"
+                            >
+                                <RotateCcw className="size-3.5" />
+                                Foto Ulang
+                            </button>
+                        )}
+                    </>
                 ) : stream ? (
                     <>
                         <video
@@ -403,14 +422,58 @@ export function PhotoCapture({
                         )}
                     </>
                 ) : (
-                    <div className="grid size-full place-items-center text-center">
-                        <div className="flex flex-col items-center gap-1 text-muted">
-                            <Camera className="size-8" />
-                            <p className="text-sm font-medium">
-                                Belum ada foto
-                            </p>
-                        </div>
-                    </div>
+                    <button
+                        type="button"
+                        onClick={startCamera}
+                        disabled={disabled}
+                        className="group relative grid size-full cursor-pointer place-items-center bg-canvas/70 text-center transition-colors hover:bg-primary-soft/40 disabled:cursor-not-allowed disabled:opacity-60"
+                    >
+                        {/* Viewfinder corner brackets */}
+                        <span
+                            aria-hidden
+                            className="pointer-events-none absolute top-3 left-3 size-5 rounded-tl-lg border-t-2 border-l-2 border-primary/50"
+                        />
+                        <span
+                            aria-hidden
+                            className="pointer-events-none absolute top-3 right-3 size-5 rounded-tr-lg border-t-2 border-r-2 border-primary/50"
+                        />
+                        <span
+                            aria-hidden
+                            className="pointer-events-none absolute bottom-3 left-3 size-5 rounded-bl-lg border-b-2 border-l-2 border-primary/50"
+                        />
+                        <span
+                            aria-hidden
+                            className="pointer-events-none absolute right-3 bottom-3 size-5 rounded-br-lg border-r-2 border-b-2 border-primary/50"
+                        />
+
+                        {compact ? (
+                            <div className="flex flex-col items-center gap-2 px-4">
+                                <span className="inline-flex items-center gap-2 rounded-xl bg-primary px-4 py-2 text-xs font-semibold text-white shadow-sm transition-transform group-hover:scale-[1.02]">
+                                    <Camera className="size-4" />
+                                    Buka Kamera
+                                </span>
+                                <p className="text-[11px] text-muted">
+                                    Ketuk di sini untuk selfie langsung
+                                </p>
+                            </div>
+                        ) : (
+                            <div className="grid size-44 place-items-center rounded-full border border-dashed border-primary/25 sm:size-48">
+                                <div className="flex flex-col items-center gap-2 px-3 text-muted transition-colors group-hover:text-primary">
+                                    <span className="grid size-12 place-items-center rounded-full bg-primary-soft text-primary shadow-xs transition-transform group-hover:scale-105">
+                                        <Camera className="size-6" />
+                                    </span>
+                                    <div>
+                                        <p className="text-sm font-semibold text-ink">
+                                            Ketuk untuk buka kamera
+                                        </p>
+                                        <p className="text-xs text-muted">
+                                            Ambil foto selfie langsung
+                                        </p>
+                                    </div>
+                                </div>
+                            </div>
+                        )}
+                    </button>
                 )}
             </div>
 
@@ -418,48 +481,50 @@ export function PhotoCapture({
                 <p className="text-xs font-medium text-red-500">{error}</p>
             )}
 
-            <div className="flex flex-wrap items-center gap-2">
-                {preview ? (
-                    <button
-                        type="button"
-                        onClick={reset}
-                        disabled={disabled}
-                        className="inline-flex items-center gap-2 rounded-xl border border-line px-4 py-2 text-sm font-semibold text-ink transition-colors hover:bg-canvas disabled:opacity-60"
-                    >
-                        <RotateCcw className="size-4" />
-                        Ulangi
-                    </button>
-                ) : stream ? (
-                    <>
+            {(!compact || stream) && (
+                <div className="flex items-center gap-2">
+                    {preview ? (
                         <button
                             type="button"
-                            onClick={capture}
+                            onClick={reset}
                             disabled={disabled}
-                            className="inline-flex items-center gap-2 rounded-xl bg-primary px-4 py-2 text-sm font-semibold text-white transition-colors hover:bg-primary-hover disabled:opacity-60"
+                            className="inline-flex w-full items-center justify-center gap-2 rounded-xl border border-line px-4 py-2.5 text-sm font-semibold text-ink transition-colors hover:bg-canvas disabled:opacity-60"
+                        >
+                            <RotateCcw className="size-4" />
+                            Foto Ulang
+                        </button>
+                    ) : stream ? (
+                        <>
+                            <button
+                                type="button"
+                                onClick={capture}
+                                disabled={disabled}
+                                className="inline-flex flex-1 items-center justify-center gap-2 rounded-xl bg-primary px-4 py-2.5 text-sm font-semibold text-white transition-colors hover:bg-primary-hover disabled:opacity-60"
+                            >
+                                <Camera className="size-4" />
+                                Ambil Foto
+                            </button>
+                            <button
+                                type="button"
+                                onClick={stopStream}
+                                className="rounded-xl border border-line px-4 py-2.5 text-sm font-semibold text-ink/70 transition-colors hover:bg-canvas"
+                            >
+                                Batal
+                            </button>
+                        </>
+                    ) : (
+                        <button
+                            type="button"
+                            onClick={startCamera}
+                            disabled={disabled}
+                            className="inline-flex w-full items-center justify-center gap-2 rounded-xl bg-primary px-4 py-2.5 text-sm font-semibold text-white transition-colors hover:bg-primary-hover disabled:opacity-60"
                         >
                             <Camera className="size-4" />
-                            Ambil foto
+                            Buka Kamera
                         </button>
-                        <button
-                            type="button"
-                            onClick={stopStream}
-                            className="rounded-xl px-4 py-2 text-sm font-semibold text-ink/70 transition-colors hover:bg-canvas"
-                        >
-                            Batal
-                        </button>
-                    </>
-                ) : (
-                    <button
-                        type="button"
-                        onClick={startCamera}
-                        disabled={disabled}
-                        className="inline-flex items-center gap-2 rounded-xl bg-primary px-4 py-2 text-sm font-semibold text-white transition-colors hover:bg-primary-hover disabled:opacity-60"
-                    >
-                        <Camera className="size-4" />
-                        Buka kamera
-                    </button>
-                )}
-            </div>
+                    )}
+                </div>
+            )}
         </div>
     );
 }
