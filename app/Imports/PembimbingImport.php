@@ -14,12 +14,14 @@ use Maatwebsite\Excel\Concerns\WithMultipleSheets;
 
 /**
  * Impor Pembimbing Industri. Kolom: Nama, Email, No HP, Jenis Kelamin (opsional).
- * Membuat akun ber-role `pembimbing` (kata sandi default "password") + profil.
+ * Membuat akun ber-role `pembimbing` (kata sandi default "Industri123!") + profil.
  * Email terdaftar dilewati.
  */
 class PembimbingImport implements SkipsEmptyRows, SkipsUnknownSheets, ToCollection, WithHeadingRow, WithMultipleSheets
 {
     use ImportsRows;
+
+    public const PEMBIMBING_DEFAULT_PASSWORD = 'Industri123!';
 
     public function sheetName(): string
     {
@@ -65,7 +67,7 @@ class PembimbingImport implements SkipsEmptyRows, SkipsUnknownSheets, ToCollecti
                 continue;
             }
 
-            $user = $this->makeUser($name, $email, 'pembimbing');
+            $user = $this->makeUser($name, $email, 'pembimbing', self::PEMBIMBING_DEFAULT_PASSWORD);
 
             Pembimbing::create([
                 'user_id' => $user->id,

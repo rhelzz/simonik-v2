@@ -139,6 +139,7 @@ class DataImportExportTest extends TestCase
 
         $pembimbing = User::where('email', 'budi@simonik.local')->firstOrFail();
         $this->assertTrue($pembimbing->hasRole('pembimbing'));
+        $this->assertTrue(Hash::check('Industri123!', $pembimbing->password));
         $this->assertDatabaseHas('pembimbings', ['user_id' => $pembimbing->id, 'gender' => 'L']);
 
         $parent = User::where('email', 'santoso@simonik.local')->firstOrFail();

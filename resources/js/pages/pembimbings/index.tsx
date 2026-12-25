@@ -11,7 +11,7 @@ import {
     Venus,
     X,
 } from 'lucide-react';
-import { useState } from 'react';
+import { useEffect, useRef, useState } from 'react';
 import {
     create,
     destroy,
@@ -69,6 +69,19 @@ export default function PembimbingsIndex({
     const [search, setSearch] = useState(filters.search);
     const [selected, setSelected] = useState<number[]>([]);
     const [bulkOpen, setBulkOpen] = useState(false);
+    const searchTimer = useRef<ReturnType<typeof setTimeout> | null>(null);
+
+    useEffect(() => {
+        setSearch(filters.search);
+    }, [filters.search]);
+
+    useEffect(() => {
+        return () => {
+            if (searchTimer.current) {
+                clearTimeout(searchTimer.current);
+            }
+        };
+    }, []);
 
     const pageIds = pembimbings.data.map((pembimbing) => pembimbing.id);
     const onPage = selected.filter((id) => pageIds.includes(id));
@@ -99,17 +112,52 @@ export default function PembimbingsIndex({
     }
 
     function applyFilters(next: { search?: string; gender?: string }) {
+        if (searchTimer.current) {
+            clearTimeout(searchTimer.current);
+            searchTimer.current = null;
+        }
+
+        const nextSearch = (next.search ?? search).trim();
+
         router.get(
             index.url(),
             {
-                search: next.search ?? search,
+                search: nextSearch,
                 gender: next.gender ?? filters.gender ?? '',
             },
             { preserveState: true, replace: true, preserveScroll: true },
         );
     }
 
+    function handleSearchChange(value: string) {
+        setSearch(value);
+
+        if (searchTimer.current) {
+            clearTimeout(searchTimer.current);
+        }
+
+        const trimmed = value.trim();
+
+        if (trimmed === '' && filters.search !== '') {
+            applyFilters({ search: '' });
+            return;
+        }
+
+        if (trimmed === filters.search) {
+            return;
+        }
+
+        searchTimer.current = setTimeout(() => {
+            applyFilters({ search: trimmed });
+        }, 300);
+    }
+
     function resetFilters() {
+        if (searchTimer.current) {
+            clearTimeout(searchTimer.current);
+            searchTimer.current = null;
+        }
+
         setSearch('');
         router.get(
             index.url(),
@@ -175,14 +223,20 @@ export default function PembimbingsIndex({
                             }}
                             className="flex flex-1 items-center gap-2 rounded-xl border border-line bg-canvas/40 px-4 py-2.5 text-sm text-muted transition-colors focus-within:border-primary focus-within:ring-2 focus-within:ring-primary/15"
                         >
-                            <Search className="size-4" />
+                            <button
+                                type="submit"
+                                aria-label="Cari pembimbing atau perusahaan"
+                                className="shrink-0 text-muted transition-colors hover:text-primary"
+                            >
+                                <Search className="size-4" />
+                            </button>
                             <input
                                 type="search"
                                 value={search}
                                 onChange={(event) =>
-                                    setSearch(event.target.value)
+                                    handleSearchChange(event.target.value)
                                 }
-                                placeholder="Cari nama atau no. HP…"
+                                placeholder="Cari nama pembimbing, perusahaan, atau no. HP…"
                                 className="w-full bg-transparent text-ink placeholder:text-muted focus:outline-none"
                             />
                         </form>

@@ -156,13 +156,13 @@ trait ImportsRows
         return filter_var($email, FILTER_VALIDATE_EMAIL) !== false;
     }
 
-    /** Buat akun ber-role dengan kata sandi default "password". */
-    protected function makeUser(string $name, string $email, string $role): User
+    /** Buat akun ber-role dengan kata sandi default (atau kustom jika diberikan). */
+    protected function makeUser(string $name, string $email, string $role, ?string $password = null): User
     {
         $user = User::create([
             'name' => $name,
             'email' => $email,
-            'password' => Hash::make(self::DEFAULT_PASSWORD),
+            'password' => Hash::make($password ?? self::DEFAULT_PASSWORD),
             'email_verified_at' => now(),
         ]);
         $user->assignRole($role);

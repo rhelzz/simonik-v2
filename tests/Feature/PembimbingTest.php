@@ -89,6 +89,66 @@ class PembimbingTest extends TestCase
         $this->actingAs($this->admin())->get('/pembimbings')->assertOk();
     }
 
+    public function test_search_matches_pembimbing_name_phone_and_industry_name(): void
+    {
+        $alpha = Pembimbing::factory()->create(['name' => 'Andi Wijaya', 'no_hp' => '081111111111']);
+        Industry::factory()->create(['name' => 'PT Nusantara Digital', 'pembimbing_id' => $alpha->id]);
+
+        $beta = Pembimbing::factory()->create(['name' => 'Budi Santoso', 'no_hp' => '082222222222']);
+        Industry::factory()->create(['name' => 'CV Maju Bersama', 'pembimbing_id' => $beta->id]);
+
+        $admin = $this->admin();
+
+        $this->actingAs($admin)
+            ->get('/pembimbings?search=Nusantara')
+            ->assertOk()
+            ->assertInertia(fn (Assert $page) => $page
+                ->has('pembimbings.data', 1)
+                ->where('pembimbings.data.0.name', 'Andi Wijaya')
+            );
+
+        $this->actingAs($admin)
+            ->get('/pembimbings?search=Santoso')
+            ->assertOk()
+            ->assertInertia(fn (Assert $page) => $page
+                ->has('pembimbings.data', 1)
+                ->where('pembimbings.data.0.name', 'Budi Santoso')
+            );
+
+        $this->actingAs($admin)
+            ->get('/pembimbings?search=081111')
+            ->assertOk()
+            ->assertInertia(fn (Assert $page) => $page
+                ->has('pembimbings.data', 1)
+                ->where('pembimbings.data.0.name', 'Andi Wijaya')
+            );
+
+        // Case-insensitive match pada nama perusahaan dan nama pembimbing.
+        $this->actingAs($admin)
+            ->get('/pembimbings?search=maju%20bersama')
+            ->assertOk()
+            ->assertInertia(fn (Assert $page) => $page
+                ->has('pembimbings.data', 1)
+                ->where('pembimbings.data.0.name', 'Budi Santoso')
+            );
+
+        $this->actingAs($admin)
+            ->get('/pembimbings?search=andi')
+            ->assertOk()
+            ->assertInertia(fn (Assert $page) => $page
+                ->has('pembimbings.data', 1)
+                ->where('pembimbings.data.0.name', 'Andi Wijaya')
+            );
+
+        // Karakter wildcard SQL (% / _) diperlakukan sebagai teks literal.
+        $this->actingAs($admin)
+            ->get('/pembimbings?search='.urlencode('%'))
+            ->assertOk()
+            ->assertInertia(fn (Assert $page) => $page
+                ->has('pembimbings.data', 0)
+            );
+    }
+
     public function test_admin_can_create_a_pembimbing_with_account(): void
     {
         $this->actingAs($this->admin())

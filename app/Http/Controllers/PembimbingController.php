@@ -64,9 +64,13 @@ class PembimbingController extends Controller
             ->with(['user:id,email', 'industry:id,name,pembimbing_id'])
             ->withCount('students')
             ->when($search !== '', function ($query) use ($search): void {
-                $query->where(function ($q) use ($search): void {
-                    $q->where('name', 'like', "%{$search}%")
-                        ->orWhere('no_hp', 'like', "%{$search}%");
+                $escaped = addcslashes(mb_strtolower($search), '\\%_');
+                $pattern = "%{$escaped}%";
+
+                $query->where(function ($q) use ($pattern): void {
+                    $q->whereRaw('LOWER(name) LIKE ?', [$pattern])
+                        ->orWhereRaw('LOWER(no_hp) LIKE ?', [$pattern])
+                        ->orWhereHas('industry', fn ($iq) => $iq->whereRaw('LOWER(name) LIKE ?', [$pattern]));
                 });
             })
             ->when($aliases !== null, fn ($query) => $query->whereIn('gender', $aliases))

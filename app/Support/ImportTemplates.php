@@ -3,6 +3,7 @@
 namespace App\Support;
 
 use App\Exports\GenericTemplateExport;
+use App\Imports\PembimbingImport;
 use App\Models\Departemen;
 use App\Models\Pembimbing;
 use App\Models\Student;
@@ -20,9 +21,9 @@ class ImportTemplates
     private const SKIP_NOTE = 'Data yang sudah ada akan dilewati otomatis (tidak menimpa). '
         .'Isi mulai baris ke-2 pada sheet data (baris ke-1 adalah judul kolom, jangan diubah). Baris yang salah dilaporkan satu per satu; baris lain tetap diimpor.';
 
-    private static function accountNote(): string
+    private static function accountNote(?string $password = null): string
     {
-        return 'Setiap akun dibuat dengan kata sandi default "'.self::PW.'". '.self::SKIP_NOTE;
+        return 'Setiap akun dibuat dengan kata sandi default "'.($password ?? self::PW).'". '.self::SKIP_NOTE;
     }
 
     public static function departemen(): GenericTemplateExport
@@ -110,7 +111,7 @@ class ImportTemplates
     {
         return new GenericTemplateExport(
             heading: 'PETUNJUK IMPOR PEMBIMBING INDUSTRI',
-            notes: self::accountNote(),
+            notes: self::accountNote(PembimbingImport::PEMBIMBING_DEFAULT_PASSWORD),
             dataTitle: ImportDefaults::SHEETS['pembimbing'],
             instructions: [
                 ['Nama', 'Wajib', 'Nama lengkap pembimbing industri.'],
