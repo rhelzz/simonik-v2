@@ -28,9 +28,22 @@ type Props = {
 
 const printCss = `@media print {
     @page { size: landscape; margin: 0; }
-    body * { visibility: hidden; }
-    #cert-print, #cert-print * { visibility: visible; }
-    #cert-print { position: absolute; inset: 0; width: 100%; }
+    html, body {
+        margin: 0 !important;
+        padding: 0 !important;
+        background: #ffffff !important;
+    }
+    #cert-print {
+        width: 100vw;
+        height: 99.8vh;
+        overflow: hidden;
+        display: flex;
+        align-items: center;
+        justify-content: center;
+    }
+    #cert-print .cert-print-frame {
+        width: min(100vw, calc(99vh * var(--cert-aspect, 1.4142)));
+    }
 }`;
 
 export default function CertificatePrint({ student, title, template }: Props) {
@@ -42,7 +55,7 @@ export default function CertificatePrint({ student, title, template }: Props) {
         <AppLayout title={title}>
             <style>{printCss}</style>
 
-            <div className="space-y-4">
+            <div className="space-y-4 print:space-y-0">
                 <div className="flex flex-wrap items-center justify-between gap-3 print:hidden">
                     <div className="flex items-center gap-3">
                         <Link
@@ -97,12 +110,13 @@ export default function CertificatePrint({ student, title, template }: Props) {
                         </p>
                     </div>
                 ) : (
-                    <div className="overflow-hidden rounded-3xl bg-surface p-3 sm:p-5">
-                        <div id="cert-print" className="@container relative">
+                    <div className="overflow-hidden rounded-3xl bg-surface p-3 sm:p-5 print:rounded-none print:bg-transparent print:p-0">
+                        <div id="cert-print" className="relative">
                             <CertificatePreview
                                 background={template.background}
                                 items={template.anchors}
                                 signature={template.signature}
+                                className="cert-print-frame"
                             />
                         </div>
                     </div>

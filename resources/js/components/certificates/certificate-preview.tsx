@@ -1,6 +1,11 @@
 import { ImageOff } from 'lucide-react';
+import { useState } from 'react';
 import type { CSSProperties, ReactNode } from 'react';
 import { cn } from '@/lib/utils';
+
+type CertContainerStyle = CSSProperties & {
+    '--cert-aspect'?: string;
+};
 
 export type FontWeight = 'normal' | 'medium' | 'semibold' | 'bold';
 
@@ -100,6 +105,8 @@ export function CertificatePreview({
     signature?: PreviewSignature | null;
     className?: string;
 }) {
+    const [aspectRatio, setAspectRatio] = useState<number | null>(null);
+
     if (!background) {
         return (
             <div
@@ -116,13 +123,28 @@ export function CertificatePreview({
         );
     }
 
+    const containerStyle: CertContainerStyle = {
+        '--cert-aspect': String(aspectRatio ?? 1.4142),
+    };
+
     return (
-        <div className={cn('@container w-full', className)}>
+        <div
+            className={cn('@container w-full', className)}
+            style={containerStyle}
+        >
             <div className="relative w-full overflow-hidden">
                 <img
                     src={background}
                     alt="Latar sertifikat"
                     className="block w-full"
+                    onLoad={(event) => {
+                        const { naturalWidth, naturalHeight } =
+                            event.currentTarget;
+
+                        if (naturalWidth > 0 && naturalHeight > 0) {
+                            setAspectRatio(naturalWidth / naturalHeight);
+                        }
+                    }}
                 />
                 {items.map((item, index) => (
                     <span

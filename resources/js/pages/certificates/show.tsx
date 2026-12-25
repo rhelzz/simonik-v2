@@ -103,11 +103,19 @@ export default function CertificateShow({
                     </div>
                 </div>
 
-                {!student.eligible && (
+                {!student.eligible && !isStudent && (
                     <div className="flex items-center gap-2 rounded-2xl bg-warning/10 px-4 py-3 text-sm font-medium text-warning">
                         <TriangleAlert className="size-4 shrink-0" />
                         Status PKL siswa belum “selesai”. Sertifikat dapat
                         dipratinjau, tapi belum dapat dicetak.
+                    </div>
+                )}
+
+                {!student.eligible && isStudent && (
+                    <div className="flex items-center gap-2 rounded-2xl bg-warning/10 px-4 py-3 text-sm font-medium text-warning">
+                        <TriangleAlert className="size-4 shrink-0" />
+                        Status PKL belum “selesai”. Sertifikat akan ditampilkan
+                        setelah dirilis oleh admin atau pembimbing.
                     </div>
                 )}
 
@@ -177,6 +185,12 @@ export default function CertificateShow({
                             <p className="text-sm font-medium text-ink">
                                 Belum ada sertifikat
                             </p>
+                            {isStudent && !student.eligible && (
+                                <p className="text-xs text-muted">
+                                    Sertifikat belum dirilis oleh admin atau
+                                    pembimbing.
+                                </p>
+                            )}
                         </div>
                     ) : (
                         <ul className="mt-4 divide-y divide-line">

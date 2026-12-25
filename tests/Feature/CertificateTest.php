@@ -4,6 +4,7 @@ namespace Tests\Feature;
 
 use App\Models\Certificate;
 use App\Models\CertificateTemplate;
+use App\Models\Classes;
 use App\Models\Departemen;
 use App\Models\Industry;
 use App\Models\Pembimbing;
@@ -152,6 +153,74 @@ class CertificateTest extends TestCase
             ->assertInertia(fn (Assert $page) => $page
                 ->component('certificates/show')
                 ->where('canManage', false)
+            );
+    }
+
+    public function test_student_does_not_see_unreleased_certificates_when_pkl_not_completed(): void
+    {
+        $global = CertificateTemplate::factory()->global()->create(['name' => 'Global PKL']);
+        $template = $this->template();
+        $siswa = $this->user('siswa');
+        $student = Student::factory()->create([
+            'user_id' => $siswa->id,
+            'status_pkl' => 'proses',
+        ]);
+        $certificate = Certificate::factory()->create([
+            'student_id' => $student->id,
+            'certificate_template_id' => $template->id,
+            'title' => 'Sertifikat Draft',
+        ]);
+
+        $this->actingAs($siswa)
+            ->get("/sertifikat/{$student->id}")
+            ->assertOk()
+            ->assertInertia(fn (Assert $page) => $page
+                ->component('certificates/show')
+                ->where('student.eligible', false)
+                ->has('certificates', 0)
+                ->where('canManage', false)
+            );
+
+        $this->assertDatabaseMissing('certificates', [
+            'student_id' => $student->id,
+            'certificate_template_id' => $global->id,
+        ]);
+
+        $this->actingAs($siswa)
+            ->get("/sertifikat/{$student->id}/{$certificate->id}")
+            ->assertForbidden();
+    }
+
+    public function test_student_sees_certificates_when_pkl_is_completed(): void
+    {
+        $global = CertificateTemplate::factory()->global()->create(['name' => 'Global PKL']);
+        $siswa = $this->user('siswa');
+        $student = Student::factory()->create([
+            'user_id' => $siswa->id,
+            'status_pkl' => 'selesai',
+        ]);
+
+        $this->actingAs($siswa)
+            ->get("/sertifikat/{$student->id}")
+            ->assertOk()
+            ->assertInertia(fn (Assert $page) => $page
+                ->component('certificates/show')
+                ->where('student.eligible', true)
+                ->has('certificates', 1)
+                ->where('certificates.0.templateName', 'Global PKL')
+            );
+
+        $certificate = Certificate::query()
+            ->where('student_id', $student->id)
+            ->where('certificate_template_id', $global->id)
+            ->firstOrFail();
+
+        $this->actingAs($siswa)
+            ->get("/sertifikat/{$student->id}/{$certificate->id}")
+            ->assertOk()
+            ->assertInertia(fn (Assert $page) => $page
+                ->component('certificates/print')
+                ->where('student.eligible', true)
             );
     }
 
@@ -439,6 +508,145 @@ class CertificateTest extends TestCase
             ->assertOk()
             ->assertInertia(fn (Assert $page) => $page
                 ->where('template.anchors.0.text', 'Jl. Contoh No. 1, Kab. Bogor | 01 November 2025 - 01 Mei 2026')
+            );
+    }
+
+    public function test_index_filters_by_departemen_and_class_and_counts_eligible(): void
+    {
+        $depA = Departemen::factory()->create(['name' => 'Jurusan A']);
+        $depB = Departemen::factory()->create(['name' => 'Jurusan B']);
+        $classA = Classes::factory()->create(['departemen_id' => $depA->id]);
+        $classB = Classes::factory()->create(['departemen_id' => $depB->id]);
+
+        Student::factory()->create(['departemen_id' => $depA->id, 'class_id' => $classA->id, 'status_pkl' => 'selesai']);
+        Student::factory()->create(['departemen_id' => $depA->id, 'class_id' => $classA->id, 'status_pkl' => 'proses']);
+        Student::factory()->create(['departemen_id' => $depB->id, 'class_id' => $classB->id, 'status_pkl' => 'selesai']);
+
+        $this->actingAs($this->user('admin'))
+            ->get("/sertifikat?departemen_id={$depA->id}&class_id={$classA->id}")
+            ->assertOk()
+            ->assertInertia(fn (Assert $page) => $page
+                ->component('certificates/index')
+                ->has('students.data', 2)
+                ->where('eligibleCount', 1)
+                ->has('filterOptions.departemens', 2)
+                ->has('filterOptions.classes', 2)
+            );
+    }
+
+    public function test_bulk_print_stamps_global_templates_and_only_includes_eligible_students(): void
+    {
+        $global = CertificateTemplate::factory()->global()->create(['name' => 'Global PKL']);
+        $individual = CertificateTemplate::factory()->create(['name' => 'Prestasi']);
+
+        $depA = Departemen::factory()->create();
+        $depB = Departemen::factory()->create();
+        $classA = Classes::factory()->create(['departemen_id' => $depA->id]);
+        $classB = Classes::factory()->create(['departemen_id' => $depB->id]);
+
+        $eligibleA = Student::factory()->create([
+            'name' => 'Andi Selesai',
+            'departemen_id' => $depA->id,
+            'class_id' => $classA->id,
+            'status_pkl' => 'selesai',
+        ]);
+        $inProgressA = Student::factory()->create([
+            'name' => 'Budi Proses',
+            'departemen_id' => $depA->id,
+            'class_id' => $classA->id,
+            'status_pkl' => 'proses',
+        ]);
+        $eligibleB = Student::factory()->create([
+            'name' => 'Citra Selesai',
+            'departemen_id' => $depB->id,
+            'class_id' => $classB->id,
+            'status_pkl' => 'selesai',
+        ]);
+
+        Certificate::factory()->create([
+            'student_id' => $eligibleA->id,
+            'certificate_template_id' => $individual->id,
+        ]);
+
+        $this->actingAs($this->user('admin'))
+            ->get('/sertifikat/cetak-masal')
+            ->assertOk()
+            ->assertInertia(fn (Assert $page) => $page
+                ->component('certificates/bulk-print')
+                ->where('eligibleStudentCount', 2)
+                ->has('items', 3)
+            );
+
+        $this->assertDatabaseMissing('certificates', ['student_id' => $inProgressA->id]);
+        $this->assertDatabaseHas('certificates', ['student_id' => $eligibleB->id, 'certificate_template_id' => $global->id]);
+
+        $this->actingAs($this->user('admin'))
+            ->get("/sertifikat/cetak-masal?departemen_id={$depA->id}&template_id={$global->id}")
+            ->assertOk()
+            ->assertInertia(fn (Assert $page) => $page
+                ->where('eligibleStudentCount', 1)
+                ->has('items', 1)
+                ->where('items.0.studentName', 'Andi Selesai')
+                ->where('items.0.title', 'Global PKL')
+            );
+    }
+
+    public function test_siswa_cannot_access_bulk_print(): void
+    {
+        $this->actingAs($this->user('siswa'))
+            ->get('/sertifikat/cetak-masal')
+            ->assertForbidden();
+    }
+
+    public function test_pembimbing_bulk_print_is_scoped_to_own_industry(): void
+    {
+        [$user, $industry] = $this->pembimbingWithIndustry();
+        CertificateTemplate::factory()->global()->create();
+
+        Student::factory()->create([
+            'name' => 'Siswa Industri Sendiri',
+            'industri_id' => $industry->id,
+            'status_pkl' => 'selesai',
+        ]);
+        Student::factory()->create([
+            'name' => 'Siswa Industri Lain',
+            'status_pkl' => 'selesai',
+        ]);
+
+        $this->actingAs($user)
+            ->get('/sertifikat/cetak-masal')
+            ->assertOk()
+            ->assertInertia(fn (Assert $page) => $page
+                ->where('eligibleStudentCount', 1)
+                ->has('items', 1)
+                ->where('items.0.studentName', 'Siswa Industri Sendiri')
+            );
+    }
+
+    public function test_index_filters_by_status_selesai_and_belum(): void
+    {
+        $admin = $this->user('admin');
+
+        Student::factory()->create(['name' => 'Ani Selesai', 'status_pkl' => 'selesai']);
+        Student::factory()->create(['name' => 'Budi Berjalan', 'status_pkl' => 'berjalan']);
+
+        $this->actingAs($admin)
+            ->get('/sertifikat?status=selesai')
+            ->assertOk()
+            ->assertInertia(fn (Assert $page) => $page
+                ->where('statusCounts.all', 2)
+                ->where('statusCounts.selesai', 1)
+                ->where('statusCounts.belum', 1)
+                ->has('students.data', 1)
+                ->where('students.data.0.name', 'Ani Selesai')
+            );
+
+        $this->actingAs($admin)
+            ->get('/sertifikat?status=belum')
+            ->assertOk()
+            ->assertInertia(fn (Assert $page) => $page
+                ->has('students.data', 1)
+                ->where('students.data.0.name', 'Budi Berjalan')
             );
     }
 }

@@ -5,6 +5,8 @@ namespace App\Http\Controllers;
 use App\Http\Requests\CertificateRequest;
 use App\Models\Certificate;
 use App\Models\CertificateTemplate;
+use App\Models\Classes;
+use App\Models\Departemen;
 use App\Models\Student;
 use App\Models\User;
 use App\Services\QrCodeGenerator;
@@ -13,6 +15,8 @@ use Illuminate\Database\Eloquent\Builder;
 use Illuminate\Http\RedirectResponse;
 use Illuminate\Http\Request;
 use Illuminate\Support\Carbon;
+use Illuminate\Support\Collection;
+use Illuminate\Support\Str;
 use Inertia\Inertia;
 use Inertia\Response;
 
@@ -40,18 +44,24 @@ class CertificateController extends Controller
             return redirect()->route('certificates.show', $student->id);
         }
 
-        $search = trim((string) $request->query('search', ''));
+        $filters = $this->readFilters($request);
         $industryId = $this->ownedIndustryId($user);
 
-        $students = Student::query()
-            ->where('archived', false)
+        $baseQuery = $this->filteredStudentsQuery($user, $filters);
+
+        $totalCount = (clone $baseQuery)->count();
+        $eligibleCount = (clone $baseQuery)
+            ->where('status_pkl', 'selesai')
+            ->count();
+        $belumCount = $totalCount - $eligibleCount;
+
+        $students = (clone $baseQuery)
+            ->when($filters['status'] === 'selesai', fn (Builder $query) => $query->where('status_pkl', 'selesai'))
+            ->when($filters['status'] === 'belum', fn (Builder $query) => $query->where(
+                fn (Builder $q) => $q->where('status_pkl', '!=', 'selesai')->orWhereNull('status_pkl'),
+            ))
             ->withCount('certificates')
             ->with(['classes:id,name', 'industries:id,name'])
-            ->when($user->hasRole('pembimbing'), fn (Builder $query) => $query->where('industri_id', $industryId ?? -1))
-            ->when($search !== '', fn (Builder $query) => $query->where(
-                fn (Builder $q) => $q->where('name', 'like', "%{$search}%")
-                    ->orWhere('nis', 'like', "%{$search}%"),
-            ))
             ->orderBy('name')
             ->paginate(10)
             ->withQueryString()
@@ -65,11 +75,203 @@ class CertificateController extends Controller
                 'certificatesCount' => $student->certificates_count,
             ]);
 
+        $templatesQuery = CertificateTemplate::query()->orderBy('name');
+        if ($industryId !== null) {
+            $templatesQuery->where('scope', CertificateTemplate::SCOPE_INDUSTRY)
+                ->where('industry_id', $industryId);
+        }
+
         return Inertia::render('certificates/index', [
             'students' => $students,
-            'filters' => ['search' => $search],
+            'filters' => [
+                'search' => $filters['search'],
+                'departemen_id' => $filters['departemen_id'] ? (string) $filters['departemen_id'] : '',
+                'class_id' => $filters['class_id'] ? (string) $filters['class_id'] : '',
+                'template_id' => $filters['template_id'] ? (string) $filters['template_id'] : '',
+                'status' => $filters['status'],
+            ],
+            'filterOptions' => [
+                'departemens' => Departemen::query()->orderBy('name')->get(['id', 'name']),
+                'classes' => Classes::query()->orderBy('name')->get(['id', 'name', 'departemen_id']),
+                'templates' => $templatesQuery->get(['id', 'name']),
+            ],
+            'statusCounts' => [
+                'all' => $totalCount,
+                'selesai' => $eligibleCount,
+                'belum' => $belumCount,
+            ],
+            'eligibleCount' => $eligibleCount,
             'hasTemplates' => CertificateTemplate::query()->exists(),
         ]);
+    }
+
+    /**
+     * Halaman cetak / unduh PDF massal untuk seluruh siswa yang sudah berstatus "selesai"
+     * sesuai filter aktif (Jurusan, Kelas, Template, dan Pencarian).
+     */
+    public function bulkPrint(Request $request): Response
+    {
+        /** @var User $user */
+        $user = $request->user();
+        abort_if($user->hasRole('siswa'), 403);
+
+        $filters = $this->readFilters($request);
+
+        $eligibleStudents = $this->filteredStudentsQuery($user, $filters)
+            ->where('status_pkl', 'selesai')
+            ->with([
+                'classes:id,name',
+                'departements:id,name',
+                'industries.pembimbingNormatif:id,name',
+                'industries.teachers:id,name',
+                'teachers:id,name',
+                'pkl_period:id,start_period,end_period',
+            ])
+            ->orderBy('name')
+            ->get();
+
+        $this->stampGlobalTemplatesFor($eligibleStudents);
+
+        $studentMap = $eligibleStudents->keyBy('id');
+        $studentIds = $studentMap->keys()->all();
+
+        $certificates = $studentIds === []
+            ? collect()
+            : Certificate::query()
+                ->whereIn('student_id', $studentIds)
+                ->whereHas('certificateTemplate')
+                ->when(
+                    $filters['template_id'] !== null,
+                    fn (Builder $query) => $query->where('certificate_template_id', $filters['template_id']),
+                )
+                ->with('certificateTemplate')
+                ->get()
+                ->sortBy(fn (Certificate $cert): string => sprintf(
+                    '%s-%010d',
+                    mb_strtolower($studentMap->get($cert->student_id)->name ?? ''),
+                    $cert->id,
+                ))
+                ->values();
+
+        $items = $certificates->map(function (Certificate $certificate) use ($studentMap): array {
+            /** @var Student $student */
+            $student = $studentMap->get($certificate->student_id);
+            /** @var CertificateTemplate $template */
+            $template = $certificate->certificateTemplate;
+
+            return [
+                'id' => $certificate->id,
+                'studentName' => $student->name,
+                'studentNis' => $student->nis ?? '-',
+                'studentClass' => $student->classes?->name,
+                'title' => $certificate->title ?? $template->name,
+                'template' => [
+                    'background' => $template->background,
+                    'anchors' => $this->resolveAnchors($template, $student),
+                    'signature' => $this->resolveSignature($template, $student),
+                ],
+            ];
+        })->all();
+
+        return Inertia::render('certificates/bulk-print', [
+            'items' => $items,
+            'eligibleStudentCount' => $eligibleStudents->count(),
+            'filters' => [
+                'search' => $filters['search'],
+                'departemen_id' => $filters['departemen_id'] ? (string) $filters['departemen_id'] : '',
+                'class_id' => $filters['class_id'] ? (string) $filters['class_id'] : '',
+                'template_id' => $filters['template_id'] ? (string) $filters['template_id'] : '',
+            ],
+        ]);
+    }
+
+    /**
+     * @return array{search: string, departemen_id: int|null, class_id: int|null, template_id: int|null, status: string}
+     */
+    private function readFilters(Request $request): array
+    {
+        $toPositiveInt = static function (mixed $raw): ?int {
+            $id = (int) $raw;
+
+            return $id > 0 ? $id : null;
+        };
+
+        $rawStatus = trim((string) $request->query('status', ''));
+
+        return [
+            'search' => trim((string) $request->query('search', '')),
+            'departemen_id' => $toPositiveInt($request->query('departemen_id')),
+            'class_id' => $toPositiveInt($request->query('class_id')),
+            'template_id' => $toPositiveInt($request->query('template_id')),
+            'status' => \in_array($rawStatus, ['selesai', 'belum'], true) ? $rawStatus : '',
+        ];
+    }
+
+    /**
+     * @param  array{search: string, departemen_id: int|null, class_id: int|null, template_id: int|null, status: string}  $filters
+     * @return Builder<Student>
+     */
+    private function filteredStudentsQuery(User $user, array $filters): Builder
+    {
+        $industryId = $this->ownedIndustryId($user);
+
+        return Student::query()
+            ->where('archived', false)
+            ->when($user->hasRole('pembimbing'), fn (Builder $query) => $query->where('industri_id', $industryId ?? -1))
+            ->when($filters['departemen_id'] !== null, fn (Builder $query) => $query->where('departemen_id', $filters['departemen_id']))
+            ->when($filters['class_id'] !== null, fn (Builder $query) => $query->where('class_id', $filters['class_id']))
+            ->when($filters['search'] !== '', fn (Builder $query) => $query->where(
+                fn (Builder $q) => $q->where('name', 'like', "%{$filters['search']}%")
+                    ->orWhere('nis', 'like', "%{$filters['search']}%"),
+            ));
+    }
+
+    /**
+     * Terbitkan template global secara massal untuk kumpulan siswa sekaligus (hindari N+1).
+     *
+     * @param  Collection<int, Student>  $students
+     */
+    private function stampGlobalTemplatesFor(Collection $students): void
+    {
+        if ($students->isEmpty()) {
+            return;
+        }
+
+        $globalIds = CertificateTemplate::query()->global()->pluck('id');
+        if ($globalIds->isEmpty()) {
+            return;
+        }
+
+        $studentIds = $students->pluck('id');
+        $existing = Certificate::query()
+            ->whereIn('student_id', $studentIds)
+            ->whereIn('certificate_template_id', $globalIds)
+            ->get(['student_id', 'certificate_template_id'])
+            ->groupBy('student_id')
+            ->map(fn ($rows) => $rows->pluck('certificate_template_id')->all());
+
+        $now = Carbon::now();
+        $rowsToInsert = [];
+
+        foreach ($studentIds as $studentId) {
+            $owned = $existing->get($studentId, []);
+
+            foreach ($globalIds as $templateId) {
+                if (! \in_array($templateId, $owned, true)) {
+                    $rowsToInsert[] = [
+                        'student_id' => $studentId,
+                        'certificate_template_id' => $templateId,
+                        'certificate_id' => 'CERT/'.$now->year.'/'.strtoupper(Str::random(8)),
+                        'created_at' => $now,
+                        'updated_at' => $now,
+                    ];
+                }
+            }
+        }
+
+        if ($rowsToInsert !== []) {
+            Certificate::query()->insert($rowsToInsert);
+        }
     }
 
     /**
@@ -81,9 +283,17 @@ class CertificateController extends Controller
         $user = $request->user();
         $canManage = $this->authorizeView($user, $student);
 
+        $eligible = $student->status_pkl === 'selesai';
+        $isStudent = $user->hasRole('siswa');
+
         $student->loadMissing(['classes:id,name', 'industries:id,name']);
-        $this->stampGlobalTemplates($student);
-        $student->load(['certificates' => fn ($query) => $query->with('certificateTemplate:id,name')->latest()]);
+
+        if (! $isStudent || $eligible) {
+            $this->stampGlobalTemplates($student);
+            $student->load(['certificates' => fn ($query) => $query->with('certificateTemplate:id,name')->latest()]);
+        } else {
+            $student->setRelation('certificates', collect());
+        }
 
         return Inertia::render('certificates/show', [
             'student' => [
@@ -92,7 +302,7 @@ class CertificateController extends Controller
                 'nis' => $student->nis,
                 'class' => $student->classes?->name,
                 'industry' => $student->industries?->name,
-                'eligible' => $student->status_pkl === 'selesai',
+                'eligible' => $eligible,
             ],
             'certificates' => $student->certificates->map(function (Certificate $certificate): array {
                 $templateName = $certificate->certificateTemplate === null ? null : $certificate->certificateTemplate->name;
@@ -233,6 +443,9 @@ class CertificateController extends Controller
         $certificate->loadMissing('certificateTemplate');
         $template = $certificate->certificateTemplate;
         $eligible = $student->status_pkl === 'selesai';
+        if ($user->hasRole('siswa')) {
+            abort_unless($eligible, 403);
+        }
         $title = $certificate->title ?? ($template === null ? 'Sertifikat' : $template->name);
 
         return Inertia::render('certificates/print', [
