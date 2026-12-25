@@ -22,18 +22,18 @@ export function AppLayout({
     const { auth, flash } = usePage<SharedData>().props;
 
     return (
-        <div className="min-h-screen bg-canvas text-ink">
+        <div className="min-h-screen bg-canvas text-ink print:min-h-0 print:bg-white">
             <Head title={title} />
 
             {/* Desktop sidebar */}
-            <aside className="fixed inset-y-0 left-0 hidden w-64 overflow-hidden border-r border-line bg-surface lg:block">
+            <aside className="fixed inset-y-0 left-0 hidden w-64 overflow-hidden border-r border-line bg-surface lg:block print:hidden">
                 <AppSidebar />
             </aside>
 
             {/* Mobile drawer */}
             <div
                 className={cn(
-                    'fixed inset-0 z-40 lg:hidden',
+                    'fixed inset-0 z-40 lg:hidden print:hidden',
                     mobileOpen ? 'pointer-events-auto' : 'pointer-events-none',
                 )}
             >
@@ -63,29 +63,31 @@ export function AppLayout({
             </div>
 
             {/* Content */}
-            <div className="min-w-0 lg:pl-64">
-                <div className="mx-auto max-w-7xl min-w-0 space-y-5 p-4 sm:p-6">
-                    <AppTopbar
-                        title={title}
-                        onOpenSidebar={() => setMobileOpen(true)}
-                        action={topbarAction}
-                    />
+            <div className="min-w-0 lg:pl-64 print:pl-0">
+                <div className="mx-auto max-w-7xl min-w-0 space-y-5 p-4 sm:p-6 print:max-w-none print:space-y-0 print:p-0">
+                    <div className="print:hidden">
+                        <AppTopbar
+                            title={title}
+                            onOpenSidebar={() => setMobileOpen(true)}
+                            action={topbarAction}
+                        />
+                    </div>
                     {/* Akun guru/pembimbing yang belum tertaut industri: semua
                         halaman akan tampil kosong, jadi sebutkan sebabnya. */}
                     {auth.accountNotice && (
-                        <div className="flex items-start gap-2 rounded-2xl border border-amber-300 bg-amber-50 px-4 py-3 text-sm font-medium text-amber-800">
+                        <div className="flex items-start gap-2 rounded-2xl border border-amber-300 bg-amber-50 px-4 py-3 text-sm font-medium text-amber-800 print:hidden">
                             <TriangleAlert className="mt-0.5 size-4 shrink-0" />
                             {auth.accountNotice}
                         </div>
                     )}
                     {flash.success && (
-                        <div className="flex items-center gap-2 rounded-2xl bg-positive/10 px-4 py-3 text-sm font-medium text-positive">
+                        <div className="flex items-center gap-2 rounded-2xl bg-positive/10 px-4 py-3 text-sm font-medium text-positive print:hidden">
                             <CheckCircle2 className="size-4 shrink-0" />
                             {flash.success}
                         </div>
                     )}
                     {flash.error && (
-                        <div className="flex items-start gap-2 rounded-2xl bg-red-50 px-4 py-3 text-sm font-medium whitespace-pre-line text-red-600">
+                        <div className="flex items-start gap-2 rounded-2xl bg-red-50 px-4 py-3 text-sm font-medium whitespace-pre-line text-red-600 print:hidden">
                             <TriangleAlert className="mt-0.5 size-4 shrink-0" />
                             {flash.error}
                         </div>
@@ -94,7 +96,7 @@ export function AppLayout({
                 </div>
             </div>
 
-            <div className="pointer-events-none fixed inset-x-4 bottom-4 z-50 mx-auto flex max-w-sm flex-col gap-3 sm:right-6 sm:bottom-6 sm:left-auto">
+            <div className="pointer-events-none fixed inset-x-4 bottom-4 z-50 mx-auto flex max-w-sm flex-col gap-3 sm:right-6 sm:bottom-6 sm:left-auto print:hidden">
                 <DynamicPopup />
                 <PwaPrompt />
             </div>

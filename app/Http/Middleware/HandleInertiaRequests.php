@@ -57,7 +57,19 @@ class HandleInertiaRequests extends Middleware
             ...parent::share($request),
             'name' => config('app.name'),
             'auth' => [
-                'user' => $request->user(),
+                'user' => function () use ($request): ?array {
+                    $user = $request->user();
+                    if (! $user) {
+                        return null;
+                    }
+
+                    $data = $user->toArray();
+                    if ($user->hasRole('pembimbing')) {
+                        $data['avatar'] = $user->pembimbing?->industry?->logoUrl;
+                    }
+
+                    return $data;
+                },
                 'roles' => $request->user()?->getRoleNames() ?? [],
                 'pendingApprovalsCount' => function () use ($request) {
                     $user = $request->user();

@@ -1,4 +1,4 @@
-import { Form, Link, usePage } from '@inertiajs/react';
+import { Form, Link, useForm, usePage } from '@inertiajs/react';
 import {
     AlertCircle,
     Building2,
@@ -7,17 +7,20 @@ import {
     Eye,
     EyeOff,
     IdCard,
+    ImagePlus,
     Info,
     LoaderCircle,
     MapPin,
     ShieldCheck,
+    Upload,
     UserCircle2,
 } from 'lucide-react';
 import { useMemo, useState } from 'react';
-import type { ChangeEvent, ReactNode } from 'react';
+import type { ChangeEvent, FormEvent, ReactNode } from 'react';
 import { update as updatePassword } from '@/actions/App/Http/Controllers/PasswordController';
 import {
     update as updateProfile,
+    updateIndustryLogo,
     updateStudentProfile,
 } from '@/actions/App/Http/Controllers/ProfileController';
 import { Select } from '@/components/ui/select';
@@ -54,11 +57,12 @@ type IndustryProfile = {
     email: string | null;
     website: string | null;
     npwp: string | null;
+    logoUrl?: string | null;
     complete: boolean;
 };
 
 type ProfileEditProps = {
-    profile: { name: string; email: string };
+    profile: { name: string; email: string; avatar?: string | null };
     student: StudentProfile | null;
     industry?: IndustryProfile | null;
 };
@@ -173,20 +177,117 @@ function PasswordToggle({
 
 function SubmitButton({
     processing,
+    disabled = false,
     children,
 }: {
     processing: boolean;
+    disabled?: boolean;
     children: ReactNode;
 }) {
     return (
         <button
             type="submit"
-            disabled={processing}
+            disabled={processing || disabled}
             className="inline-flex items-center justify-center gap-2 rounded-xl bg-primary px-5 py-2.5 text-sm font-semibold text-white transition-colors hover:bg-primary-hover disabled:opacity-60"
         >
             {processing && <LoaderCircle className="size-4 animate-spin" />}
             {children}
         </button>
+    );
+}
+
+function IndustryLogoSection({
+    industryName,
+    currentLogoUrl,
+}: {
+    industryName: string;
+    currentLogoUrl?: string | null;
+}) {
+    const [preview, setPreview] = useState<string | null>(null);
+    const form = useForm<{ logo: File | null }>({ logo: null });
+
+    const displayedUrl = preview ?? currentLogoUrl ?? null;
+
+    function onFileChange(event: ChangeEvent<HTMLInputElement>) {
+        const file = event.target.files?.[0] ?? null;
+        form.setData('logo', file);
+        setPreview(file ? URL.createObjectURL(file) : null);
+    }
+
+    function submit(event: FormEvent) {
+        event.preventDefault();
+
+        if (!form.data.logo) {
+            return;
+        }
+
+        form.post(updateIndustryLogo.url(), {
+            forceFormData: true,
+            preserveScroll: true,
+            onSuccess: () => {
+                form.reset();
+                setPreview(null);
+            },
+        });
+    }
+
+    return (
+        <Section
+            icon={<ImagePlus className="size-5" />}
+            title="Logo Perusahaan"
+            description="Logo otomatis menjadi foto profil akun Anda dan ditampilkan di bagian kanan kop surat Penilaian PKL."
+        >
+            <form
+                onSubmit={submit}
+                className="flex flex-col gap-4 sm:flex-row sm:items-center sm:justify-between"
+            >
+                <div className="flex items-center gap-4">
+                    {displayedUrl ? (
+                        <img
+                            src={displayedUrl}
+                            alt={`Logo ${industryName}`}
+                            className="size-20 shrink-0 rounded-2xl border border-line bg-white object-contain p-1.5"
+                        />
+                    ) : (
+                        <span className="grid size-20 shrink-0 place-items-center rounded-2xl border border-dashed border-line bg-canvas text-muted">
+                            <Building2 className="size-7" />
+                        </span>
+                    )}
+                    <div className="space-y-1.5">
+                        <label className="inline-flex cursor-pointer items-center gap-2 rounded-xl border border-line bg-canvas/50 px-3.5 py-2 text-xs font-semibold text-ink transition-colors hover:border-primary/40 hover:bg-primary-soft/40">
+                            <Upload className="size-4 text-primary" />
+                            {form.data.logo
+                                ? form.data.logo.name
+                                : currentLogoUrl
+                                  ? 'Ganti Logo Perusahaan'
+                                  : 'Pilih Logo Perusahaan'}
+                            <input
+                                type="file"
+                                accept="image/png,image/jpeg,image/webp"
+                                onChange={onFileChange}
+                                className="hidden"
+                            />
+                        </label>
+                        <p className="text-xs text-muted">
+                            Format JPG, PNG, atau WEBP. Maksimal 2MB.
+                        </p>
+                        {form.errors.logo && (
+                            <p className="flex items-center gap-1 text-xs font-medium text-red-500">
+                                <AlertCircle className="size-3.5 shrink-0" />
+                                {form.errors.logo}
+                            </p>
+                        )}
+                    </div>
+                </div>
+
+                <SubmitButton
+                    processing={form.processing}
+                    disabled={!form.data.logo}
+                >
+                    Simpan Logo
+                </SubmitButton>
+            </form>
+        </Section>
     );
 }
 
@@ -199,6 +300,7 @@ export default function ProfileEdit({
     const roles = auth.roles ?? [];
     const isPembimbing = roles.includes('pembimbing');
     const isAdmin = roles.includes('admin');
+    const avatarUrl = profile.avatar ?? auth.user?.avatar ?? null;
 
     const [activeTab, setActiveTab] = useState<'account' | 'industry'>(() => {
         if (typeof window !== 'undefined' && isPembimbing) {
@@ -301,9 +403,17 @@ export default function ProfileEdit({
                 <section className="relative overflow-hidden rounded-3xl bg-linear-to-br from-primary via-primary to-[#3a3f9e] p-5 text-white sm:p-6">
                     <div className="absolute -top-16 -right-12 size-52 rounded-full bg-white/10 blur-2xl" />
                     <div className="relative flex items-center gap-4">
-                        <span className="grid size-16 shrink-0 place-items-center rounded-2xl bg-white/15 text-2xl font-extrabold backdrop-blur">
-                            {initials(profile.name)}
-                        </span>
+                        {avatarUrl ? (
+                            <img
+                                src={avatarUrl}
+                                alt={profile.name}
+                                className="size-16 shrink-0 rounded-2xl bg-white object-contain p-1 shadow-sm"
+                            />
+                        ) : (
+                            <span className="grid size-16 shrink-0 place-items-center rounded-2xl bg-white/15 text-2xl font-extrabold backdrop-blur">
+                                {initials(profile.name)}
+                            </span>
+                        )}
                         <div className="min-w-0">
                             <h2 className="truncate text-xl font-extrabold tracking-tight">
                                 {profile.name}
@@ -387,6 +497,12 @@ export default function ProfileEdit({
                 {/* Konten Tab: Informasi Akun */}
                 {(activeTab === 'account' || (!isPembimbing && !isAdmin)) && (
                     <div className="space-y-6">
+                        {isPembimbing && industry && (
+                            <IndustryLogoSection
+                                industryName={industry.name}
+                                currentLogoUrl={industry.logoUrl}
+                            />
+                        )}
                         <div className="grid gap-6 lg:grid-cols-2 lg:items-start">
                             {/* Informasi akun */}
                             <Section
@@ -812,6 +928,11 @@ export default function ProfileEdit({
                                 </div>
 
                                 {/* Form Input DUDI */}
+                                <IndustryLogoSection
+                                    industryName={industry.name}
+                                    currentLogoUrl={industry.logoUrl}
+                                />
+
                                 <Section
                                     icon={<Building2 className="size-5" />}
                                     title="Data Relasi Dunia Usaha dan Dunia Industri (DUDI)"

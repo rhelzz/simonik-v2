@@ -149,9 +149,17 @@ export function AppSidebar({ onNavigate }: { onNavigate?: () => void }) {
                     title="Pengaturan akun"
                     className="flex min-w-0 flex-1 items-center gap-3 rounded-xl transition-colors hover:opacity-80"
                 >
-                    <span className="grid size-9 shrink-0 place-items-center rounded-full bg-primary text-sm font-semibold text-white">
-                        {auth.user ? initials(auth.user.name) : 'PK'}
-                    </span>
+                    {auth.user?.avatar ? (
+                        <img
+                            src={auth.user.avatar}
+                            alt={auth.user.name}
+                            className="size-9 shrink-0 rounded-full border border-line bg-white object-cover"
+                        />
+                    ) : (
+                        <span className="grid size-9 shrink-0 place-items-center rounded-full bg-primary text-sm font-semibold text-white">
+                            {auth.user ? initials(auth.user.name) : 'PK'}
+                        </span>
+                    )}
                     <span className="min-w-0 flex-1 leading-tight">
                         <span className="block truncate text-sm font-semibold text-ink">
                             {auth.user?.name ?? 'Mode demo'}

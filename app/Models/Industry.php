@@ -4,6 +4,7 @@ namespace App\Models;
 
 use Database\Factories\IndustryFactory;
 use Illuminate\Database\Eloquent\Attributes\Fillable;
+use Illuminate\Database\Eloquent\Casts\Attribute;
 use Illuminate\Database\Eloquent\Factories\HasFactory;
 use Illuminate\Database\Eloquent\Model;
 use Illuminate\Database\Eloquent\Relations\BelongsTo;
@@ -34,6 +35,8 @@ use Illuminate\Support\Carbon;
  * @property int|null $pembimbing_id
  * @property int|null $teacher_id
  * @property int|null $kuota
+ * @property string|null $logo_path
+ * @property-read string|null $logo_url
  * @property Carbon|null $created_at
  * @property Carbon|null $updated_at
  */
@@ -60,6 +63,7 @@ use Illuminate\Support\Carbon;
     'pembimbing_id',
     'teacher_id',
     'kuota',
+    'logo_path',
 ])]
 class Industry extends Model
 {
@@ -111,6 +115,20 @@ class Industry extends Model
     public function pembimbingNormatif(): BelongsTo
     {
         return $this->belongsTo(Pembimbing::class, 'pembimbing_id');
+    }
+
+    /**
+     * URL publik logo perusahaan dari path tersimpan.
+     *
+     * @return Attribute<string|null, never>
+     */
+    protected function logoUrl(): Attribute
+    {
+        return Attribute::make(
+            get: fn (): ?string => $this->logo_path
+                ? asset('/storage/'.ltrim($this->logo_path, '/'))
+                : null,
+        );
     }
 
     /**

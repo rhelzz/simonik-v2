@@ -4,6 +4,7 @@ namespace App\Http\Controllers;
 
 use App\Http\Requests\ProfileUpdateRequest;
 use App\Http\Requests\UpdateIndustryDudiProfileRequest;
+use App\Http\Requests\UpdateIndustryLogoRequest;
 use App\Http\Requests\UpdateStudentProfileRequest;
 use App\Models\Industry;
 use App\Models\Student;
@@ -28,6 +29,7 @@ class ProfileController extends Controller
             'profile' => [
                 'name' => $user->name,
                 'email' => $user->email,
+                'avatar' => $user->hasRole('pembimbing') ? $industry?->logoUrl : null,
             ],
             'student' => $student ? [
                 'nis' => $student->nis,
@@ -56,6 +58,7 @@ class ProfileController extends Controller
                 'email' => $industry->email,
                 'website' => $industry->website,
                 'npwp' => $industry->npwp,
+                'logoUrl' => $industry->logoUrl,
                 'complete' => $industry->hasCompleteDudiProfile(),
             ] : null,
         ]);
@@ -113,5 +116,26 @@ class ProfileController extends Controller
         $industry->update($request->validated());
 
         return back()->with('success', 'Profil Industri berhasil diperbarui.');
+    }
+
+    /**
+     * Pembimbing mengunggah / mengganti logo perusahaan (otomatis menjadi
+     * avatar pembimbing & tampil pada kop surat penilaian PKL).
+     */
+    public function updateIndustryLogo(UpdateIndustryLogoRequest $request): RedirectResponse
+    {
+        /** @var Industry|null $industry */
+        $industry = $request->user()->pembimbing?->industry;
+
+        abort_unless($industry !== null, 404);
+
+        if ($industry->logo_path) {
+            Storage::disk('public')->delete($industry->logo_path);
+        }
+
+        $path = $request->file('logo')->store('industry-logos', 'public');
+        $industry->update(['logo_path' => $path]);
+
+        return back()->with('success', 'Logo perusahaan berhasil diperbarui.');
     }
 }

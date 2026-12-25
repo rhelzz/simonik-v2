@@ -7,7 +7,10 @@ use App\Models\Pembimbing;
 use App\Models\User;
 use Database\Seeders\RoleSeeder;
 use Illuminate\Foundation\Testing\RefreshDatabase;
+use Illuminate\Http\UploadedFile;
 use Illuminate\Support\Facades\Hash;
+use Illuminate\Support\Facades\Storage;
+use Inertia\Testing\AssertableInertia as Assert;
 use Tests\TestCase;
 
 class ProfileTest extends TestCase
@@ -153,5 +156,61 @@ class ProfileTest extends TestCase
         $this->actingAs($admin)
             ->get('/admin/profil-industri/export')
             ->assertOk();
+    }
+
+    public function test_pembimbing_can_upload_company_logo_and_it_becomes_profile_avatar(): void
+    {
+        Storage::fake('public');
+
+        $user = User::factory()->create();
+        $user->assignRole('pembimbing');
+
+        $pembimbing = Pembimbing::factory()->create(['user_id' => $user->id]);
+        $industry = Industry::factory()->create(['pembimbing_id' => $pembimbing->id]);
+
+        $firstLogo = UploadedFile::fake()->image('logo-1.png', 200, 200);
+
+        $this->actingAs($user)
+            ->post('/profile/industri/logo', ['logo' => $firstLogo])
+            ->assertSessionHas('success');
+
+        $industry->refresh();
+        $this->assertNotNull($industry->logo_path);
+        Storage::disk('public')->assertExists($industry->logo_path);
+
+        $firstPath = $industry->logo_path;
+
+        $this->actingAs($user)
+            ->get('/profile')
+            ->assertOk()
+            ->assertInertia(fn (Assert $page) => $page
+                ->where('profile.avatar', $industry->logoUrl)
+                ->where('industry.logoUrl', $industry->logoUrl)
+                ->where('auth.user.avatar', $industry->logoUrl)
+            );
+
+        // Mengganti logo menghapus berkas logo lama.
+        $secondLogo = UploadedFile::fake()->image('logo-2.png', 200, 200);
+        $this->actingAs($user)
+            ->post('/profile/industri/logo', ['logo' => $secondLogo])
+            ->assertSessionHas('success');
+
+        $industry->refresh();
+        Storage::disk('public')->assertMissing($firstPath);
+        Storage::disk('public')->assertExists($industry->logo_path);
+    }
+
+    public function test_non_pembimbing_cannot_upload_company_logo(): void
+    {
+        Storage::fake('public');
+
+        $siswa = User::factory()->create();
+        $siswa->assignRole('siswa');
+
+        $this->actingAs($siswa)
+            ->post('/profile/industri/logo', [
+                'logo' => UploadedFile::fake()->image('logo.png'),
+            ])
+            ->assertForbidden();
     }
 }
