@@ -5,6 +5,7 @@ import {
     Calendar,
     Gift,
     Globe,
+    ImageIcon,
     Info,
     LoaderCircle,
     Megaphone,
@@ -35,6 +36,7 @@ export type PopupSetting = {
 };
 
 type WebsiteSettingsProps = {
+    schoolLogo: { url: string | null; updatedAt: string | null };
     favicon: { url: string; updatedAt: string | null };
     popup: PopupSetting;
 };
@@ -97,9 +99,14 @@ function ToggleSwitch({
 }
 
 export default function WebsiteSettingsEdit({
+    schoolLogo,
     favicon,
     popup,
 }: WebsiteSettingsProps) {
+    // School logo state & form
+    const [logoPreview, setLogoPreview] = useState<string | null>(null);
+    const logoForm = useForm<{ logo: File | null }>({ logo: null });
+
     // Favicon state & form
     const [preview, setPreview] = useState<string | null>(null);
     const faviconForm = useForm<{ favicon: File | null }>({ favicon: null });
@@ -117,6 +124,24 @@ export default function WebsiteSettingsEdit({
         popup_button_url: popup.popup_button_url || '',
         popup_interval_minutes: popup.popup_interval_minutes ?? 5,
     });
+
+    function onLogoFile(file: File | null) {
+        logoForm.setData('logo', file);
+        setLogoPreview(file ? URL.createObjectURL(file) : null);
+    }
+
+    function submitLogo(event: FormEvent) {
+        event.preventDefault();
+        logoForm.transform((data) => ({ ...data, _method: 'put' }));
+        logoForm.post('/pengaturan-website/logo', {
+            forceFormData: true,
+            preserveScroll: true,
+            onSuccess: () => {
+                logoForm.reset();
+                setLogoPreview(null);
+            },
+        });
+    }
 
     function onFaviconFile(file: File | null) {
         faviconForm.setData('favicon', file);
@@ -481,80 +506,166 @@ export default function WebsiteSettingsEdit({
                     </div>
                 </section>
 
-                {/* Bagian Favicon Situs */}
-                <section className="max-w-xl rounded-3xl bg-surface p-5 sm:p-6">
-                    <div className="mb-5 flex items-start gap-3">
-                        <span className="grid size-10 shrink-0 place-items-center rounded-xl bg-primary-soft text-primary">
-                            <Globe className="size-5" />
-                        </span>
-                        <div>
-                            <h3 className="text-sm font-bold text-ink">
-                                Favicon situs
-                            </h3>
-                            <p className="text-xs text-muted">
-                                Ikon yang tampil di tab browser. Berkas ICO,
-                                PNG, JPG, atau SVG, maksimal 512 KB.
-                            </p>
+                {/* Bagian Logo Sekolah & Favicon Situs */}
+                <div className="grid gap-6 lg:grid-cols-2">
+                    <section className="rounded-3xl bg-surface p-5 sm:p-6">
+                        <div className="mb-5 flex items-start gap-3">
+                            <span className="grid size-10 shrink-0 place-items-center rounded-xl bg-primary-soft text-primary">
+                                <ImageIcon className="size-5" />
+                            </span>
+                            <div>
+                                <h3 className="text-sm font-bold text-ink">
+                                    Logo sekolah
+                                </h3>
+                                <p className="text-xs text-muted">
+                                    Tampil pada kop surat Penilaian PKL. Format
+                                    JPG, PNG, atau WEBP, maksimal 2 MB.
+                                </p>
+                            </div>
                         </div>
-                    </div>
 
-                    <form onSubmit={submitFavicon} className="space-y-4">
-                        <div className="flex items-center gap-4">
-                            <img
-                                src={preview ?? favicon.url}
-                                alt="Favicon saat ini"
-                                className="size-12 rounded-lg border border-line bg-canvas/40 object-contain p-1.5"
-                            />
-                            <label
-                                htmlFor="favicon"
-                                className="inline-flex cursor-pointer items-center gap-2 rounded-xl border border-line bg-canvas/40 px-4 py-2.5 text-sm font-medium text-ink transition-colors hover:border-primary hover:text-primary"
-                            >
-                                <UploadCloud className="size-4" />
-                                Pilih favicon
-                            </label>
-                            <input
-                                id="favicon"
-                                type="file"
-                                accept=".ico,.png,.jpg,.jpeg,.svg,image/x-icon,image/vnd.microsoft.icon,image/png,image/jpeg,image/svg+xml"
-                                className="hidden"
-                                onChange={(event) =>
-                                    onFaviconFile(
-                                        event.target.files?.[0] ?? null,
-                                    )
-                                }
-                            />
-                        </div>
-                        {faviconForm.errors.favicon && (
-                            <p className="flex items-center gap-1 text-xs font-medium text-red-500">
-                                <AlertCircle className="size-3.5 shrink-0" />
-                                {faviconForm.errors.favicon}
-                            </p>
-                        )}
-                        {favicon.updatedAt && (
-                            <p className="text-xs text-muted">
-                                Terakhir diperbarui{' '}
-                                {new Date(favicon.updatedAt).toLocaleString(
-                                    'id-ID',
+                        <form onSubmit={submitLogo} className="space-y-4">
+                            <div className="flex items-center gap-4">
+                                {logoPreview ?? schoolLogo.url ? (
+                                    <img
+                                        src={
+                                            logoPreview ??
+                                            schoolLogo.url ??
+                                            undefined
+                                        }
+                                        alt="Logo sekolah saat ini"
+                                        className="size-16 rounded-xl border border-line bg-canvas/40 object-contain p-1.5"
+                                    />
+                                ) : (
+                                    <div className="grid size-16 shrink-0 place-items-center rounded-xl border border-dashed border-line bg-canvas/40 px-1 text-center text-[10px] font-medium text-muted">
+                                        Belum ada logo
+                                    </div>
                                 )}
-                            </p>
-                        )}
-                        <div className="flex justify-end">
-                            <button
-                                type="submit"
-                                disabled={
-                                    faviconForm.processing ||
-                                    !faviconForm.data.favicon
-                                }
-                                className="inline-flex items-center justify-center gap-2 rounded-xl bg-primary px-5 py-2.5 text-sm font-semibold text-white transition-colors hover:bg-primary-hover disabled:opacity-60"
-                            >
-                                {faviconForm.processing && (
-                                    <LoaderCircle className="size-4 animate-spin" />
-                                )}
-                                Simpan favicon
-                            </button>
+                                <label
+                                    htmlFor="school-logo"
+                                    className="inline-flex cursor-pointer items-center gap-2 rounded-xl border border-line bg-canvas/40 px-4 py-2.5 text-sm font-medium text-ink transition-colors hover:border-primary hover:text-primary"
+                                >
+                                    <UploadCloud className="size-4" />
+                                    Pilih logo
+                                </label>
+                                <input
+                                    id="school-logo"
+                                    type="file"
+                                    accept=".jpg,.jpeg,.png,.webp,image/jpeg,image/png,image/webp"
+                                    className="hidden"
+                                    onChange={(event) =>
+                                        onLogoFile(
+                                            event.target.files?.[0] ?? null,
+                                        )
+                                    }
+                                />
+                            </div>
+                            {logoForm.errors.logo && (
+                                <p className="flex items-center gap-1 text-xs font-medium text-red-500">
+                                    <AlertCircle className="size-3.5 shrink-0" />
+                                    {logoForm.errors.logo}
+                                </p>
+                            )}
+                            {schoolLogo.url && schoolLogo.updatedAt && (
+                                <p className="text-xs text-muted">
+                                    Terakhir diperbarui{' '}
+                                    {new Date(
+                                        schoolLogo.updatedAt,
+                                    ).toLocaleString('id-ID')}
+                                </p>
+                            )}
+                            <div className="flex justify-end">
+                                <button
+                                    type="submit"
+                                    disabled={
+                                        logoForm.processing ||
+                                        !logoForm.data.logo
+                                    }
+                                    className="inline-flex items-center justify-center gap-2 rounded-xl bg-primary px-5 py-2.5 text-sm font-semibold text-white transition-colors hover:bg-primary-hover disabled:opacity-60"
+                                >
+                                    {logoForm.processing && (
+                                        <LoaderCircle className="size-4 animate-spin" />
+                                    )}
+                                    Simpan logo
+                                </button>
+                            </div>
+                        </form>
+                    </section>
+
+                    <section className="rounded-3xl bg-surface p-5 sm:p-6">
+                        <div className="mb-5 flex items-start gap-3">
+                            <span className="grid size-10 shrink-0 place-items-center rounded-xl bg-primary-soft text-primary">
+                                <Globe className="size-5" />
+                            </span>
+                            <div>
+                                <h3 className="text-sm font-bold text-ink">
+                                    Favicon situs
+                                </h3>
+                                <p className="text-xs text-muted">
+                                    Ikon yang tampil di tab browser. Berkas ICO,
+                                    PNG, JPG, atau SVG, maksimal 512 KB.
+                                </p>
+                            </div>
                         </div>
-                    </form>
-                </section>
+
+                        <form onSubmit={submitFavicon} className="space-y-4">
+                            <div className="flex items-center gap-4">
+                                <img
+                                    src={preview ?? favicon.url}
+                                    alt="Favicon saat ini"
+                                    className="size-16 rounded-xl border border-line bg-canvas/40 object-contain p-1.5"
+                                />
+                                <label
+                                    htmlFor="favicon"
+                                    className="inline-flex cursor-pointer items-center gap-2 rounded-xl border border-line bg-canvas/40 px-4 py-2.5 text-sm font-medium text-ink transition-colors hover:border-primary hover:text-primary"
+                                >
+                                    <UploadCloud className="size-4" />
+                                    Pilih favicon
+                                </label>
+                                <input
+                                    id="favicon"
+                                    type="file"
+                                    accept=".ico,.png,.jpg,.jpeg,.svg,image/x-icon,image/vnd.microsoft.icon,image/png,image/jpeg,image/svg+xml"
+                                    className="hidden"
+                                    onChange={(event) =>
+                                        onFaviconFile(
+                                            event.target.files?.[0] ?? null,
+                                        )
+                                    }
+                                />
+                            </div>
+                            {faviconForm.errors.favicon && (
+                                <p className="flex items-center gap-1 text-xs font-medium text-red-500">
+                                    <AlertCircle className="size-3.5 shrink-0" />
+                                    {faviconForm.errors.favicon}
+                                </p>
+                            )}
+                            {favicon.updatedAt && (
+                                <p className="text-xs text-muted">
+                                    Terakhir diperbarui{' '}
+                                    {new Date(favicon.updatedAt).toLocaleString(
+                                        'id-ID',
+                                    )}
+                                </p>
+                            )}
+                            <div className="flex justify-end">
+                                <button
+                                    type="submit"
+                                    disabled={
+                                        faviconForm.processing ||
+                                        !faviconForm.data.favicon
+                                    }
+                                    className="inline-flex items-center justify-center gap-2 rounded-xl bg-primary px-5 py-2.5 text-sm font-semibold text-white transition-colors hover:bg-primary-hover disabled:opacity-60"
+                                >
+                                    {faviconForm.processing && (
+                                        <LoaderCircle className="size-4 animate-spin" />
+                                    )}
+                                    Simpan favicon
+                                </button>
+                            </div>
+                        </form>
+                    </section>
+                </div>
             </div>
         </AppLayout>
     );

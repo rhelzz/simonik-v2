@@ -3,9 +3,11 @@
 namespace App\Http\Controllers;
 
 use App\Http\Requests\UpdatePopupSettingRequest;
+use App\Http\Requests\UpdateSchoolLogoRequest;
 use App\Http\Requests\WebsiteSettingRequest;
 use App\Models\Setting;
 use Illuminate\Http\RedirectResponse;
+use Illuminate\Support\Facades\Storage;
 use Inertia\Inertia;
 use Inertia\Response;
 
@@ -19,6 +21,12 @@ class WebsiteSettingController extends Controller
         $setting = Setting::query()->firstOrCreate([]);
 
         return Inertia::render('website-settings/edit', [
+            'schoolLogo' => [
+                'url' => $setting->logo
+                    ? asset('/storage/'.ltrim($setting->logo, '/')).'?v='.$setting->updated_at?->timestamp
+                    : null,
+                'updatedAt' => $setting->updated_at,
+            ],
             'favicon' => [
                 'url' => asset($setting->favicon ?? 'favicon.ico').'?v='.$setting->updated_at?->timestamp,
                 'updatedAt' => $setting->updated_at,
@@ -48,6 +56,20 @@ class WebsiteSettingController extends Controller
         $setting->update(['favicon' => $favicon]);
 
         return back()->with('success', 'Favicon berhasil diperbarui.');
+    }
+
+    public function updateLogo(UpdateSchoolLogoRequest $request): RedirectResponse
+    {
+        $setting = Setting::query()->firstOrCreate([]);
+
+        if ($setting->logo) {
+            Storage::disk('public')->delete($setting->logo);
+        }
+
+        $path = $request->file('logo')->store('settings', 'public');
+        $setting->update(['logo' => $path]);
+
+        return back()->with('success', 'Logo sekolah berhasil diperbarui.');
     }
 
     public function updatePopup(UpdatePopupSettingRequest $request): RedirectResponse

@@ -7,6 +7,7 @@ use App\Models\User;
 use Database\Seeders\RoleSeeder;
 use Illuminate\Foundation\Testing\RefreshDatabase;
 use Illuminate\Http\UploadedFile;
+use Illuminate\Support\Facades\Storage;
 use Inertia\Testing\AssertableInertia;
 use Tests\TestCase;
 
@@ -98,6 +99,54 @@ class WebsiteSettingTest extends TestCase
         $this->actingAs($this->admin())
             ->put('/pengaturan-website', [])
             ->assertSessionHasErrors('favicon');
+    }
+
+    public function test_admin_can_upload_school_logo_and_replaces_old_file(): void
+    {
+        Storage::fake('public');
+
+        $admin = $this->admin();
+        $first = UploadedFile::fake()->image('logo-lama.png');
+
+        $this->actingAs($admin)
+            ->put('/pengaturan-website/logo', ['logo' => $first])
+            ->assertSessionHas('success');
+
+        $setting = Setting::query()->firstOrFail();
+        $firstPath = $setting->logo;
+
+        $this->assertNotNull($firstPath);
+        Storage::disk('public')->assertExists($firstPath);
+
+        $second = UploadedFile::fake()->image('logo-baru.png');
+
+        $this->actingAs($admin)
+            ->put('/pengaturan-website/logo', ['logo' => $second])
+            ->assertSessionHas('success');
+
+        $setting->refresh();
+        $this->assertNotSame($firstPath, $setting->logo);
+        Storage::disk('public')->assertMissing($firstPath);
+        Storage::disk('public')->assertExists($setting->logo);
+    }
+
+    public function test_school_logo_upload_is_required(): void
+    {
+        $this->actingAs($this->admin())
+            ->put('/pengaturan-website/logo', [])
+            ->assertSessionHasErrors('logo');
+    }
+
+    public function test_non_admin_cannot_upload_school_logo(): void
+    {
+        $siswa = User::factory()->create();
+        $siswa->assignRole('siswa');
+
+        $this->actingAs($siswa)
+            ->put('/pengaturan-website/logo', [
+                'logo' => UploadedFile::fake()->image('logo.png'),
+            ])
+            ->assertForbidden();
     }
 
     public function test_admin_can_update_dynamic_popup_settings(): void
