@@ -1,5 +1,5 @@
 import { Link } from '@inertiajs/react';
-import { ChevronRight, FileText, Network } from 'lucide-react';
+import { ChevronRight, Download, FileText, Network } from 'lucide-react';
 import { classes } from '@/actions/App/Http/Controllers/RaporController';
 import { ScopeNote } from '@/components/ui/scope-note';
 import { AppLayout } from '@/layouts/app-layout';
@@ -19,20 +19,32 @@ export default function RaporIndex({ departemens, scopeLabel }: Props) {
     return (
         <AppLayout title="Penilaian PKL">
             <section className="rounded-3xl bg-surface p-5 sm:p-6">
-                <div className="flex items-start gap-3">
-                    <span className="grid size-10 shrink-0 place-items-center rounded-2xl bg-primary/10 text-primary">
-                        <FileText className="size-5" />
-                    </span>
-                    <div>
-                        <h2 className="text-base font-bold text-ink">
-                            Cetak penilaian PKL
-                        </h2>
-                        <p className="text-sm text-muted">
-                            Pilih jurusan untuk menelusuri kelas, murid, lalu
-                            rapor yang dicetak.
-                        </p>
-                        <ScopeNote label={scopeLabel} />
+                <div className="flex flex-wrap items-start justify-between gap-3">
+                    <div className="flex items-start gap-3">
+                        <span className="grid size-10 shrink-0 place-items-center rounded-2xl bg-primary/10 text-primary">
+                            <FileText className="size-5" />
+                        </span>
+                        <div>
+                            <h2 className="text-base font-bold text-ink">
+                                Cetak penilaian PKL
+                            </h2>
+                            <p className="text-sm text-muted">
+                                Pilih jurusan untuk menelusuri kelas, murid,
+                                lalu rapor yang dicetak.
+                            </p>
+                            <ScopeNote label={scopeLabel} />
+                        </div>
                     </div>
+
+                    {departemens.length > 0 && (
+                        <Link
+                            href="/penilaian/cetak-masal"
+                            className="inline-flex items-center gap-2 rounded-xl bg-primary px-4 py-2.5 text-sm font-semibold text-white transition-colors hover:bg-primary-hover"
+                        >
+                            <Download className="size-4" />
+                            Download Semua Penilaian PKL
+                        </Link>
+                    )}
                 </div>
 
                 {departemens.length === 0 ? (

@@ -6,11 +6,14 @@ use App\Models\Activity;
 use App\Models\AspekProduktif;
 use App\Models\Attendance;
 use App\Models\Evaluation;
+use App\Models\Industry;
 use App\Models\Parents;
+use App\Models\Pembimbing;
 use App\Models\SidangAspect;
 use App\Models\SidangResult;
 use App\Models\SidangScore;
 use App\Models\Student;
+use App\Models\Teacher;
 use App\Models\User;
 use Database\Seeders\RoleSeeder;
 use Illuminate\Foundation\Testing\RefreshDatabase;
@@ -187,5 +190,30 @@ class RaporTest extends TestCase
             ->get("/rapor/{$student->id}")
             ->assertOk()
             ->assertInertia(fn (Assert $page) => $page->component('rapor/show'));
+    }
+
+    public function test_rapor_includes_company_logo_and_signatories_in_props(): void
+    {
+        $teacher = Teacher::factory()->create(['name' => 'Wanda Kurniawan, S.Pd']);
+        $pembimbing = Pembimbing::factory()->create(['name' => 'Pak Galih']);
+        $industry = Industry::factory()->create([
+            'logo_path' => 'industry-logos/acme.png',
+            'teacher_id' => $teacher->id,
+            'pembimbing_id' => $pembimbing->id,
+        ]);
+        $student = Student::factory()->create([
+            'industri_id' => $industry->id,
+        ]);
+
+        $this->actingAs($this->user('admin'))
+            ->get("/rapor/{$student->id}")
+            ->assertOk()
+            ->assertInertia(fn (Assert $page) => $page
+                ->component('rapor/show')
+                ->where('industryLogoUrl', $industry->logoUrl)
+                ->where('signatories.teacherName', 'Wanda Kurniawan, S.Pd')
+                ->where('signatories.pembimbingName', 'Pak Galih')
+                ->has('printedYear')
+            );
     }
 }

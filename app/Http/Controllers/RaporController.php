@@ -8,6 +8,7 @@ use App\Models\Attendance;
 use App\Models\Classes;
 use App\Models\Departemen;
 use App\Models\Evaluation;
+use App\Models\Setting;
 use App\Models\SidangResult;
 use App\Models\SidangScore;
 use App\Models\Student;
@@ -169,7 +170,10 @@ class RaporController extends Controller
 
         $student->loadMissing([
             'classes:id,name',
-            'industries:id,name',
+            'industries:id,name,logo_path,pembimbing_id,teacher_id',
+            'industries.pembimbingNormatif:id,name',
+            'industries.teachers:id,name',
+            'teachers:id,name',
             'departements:id,name',
             'pkl_period:id,name_period',
         ]);
@@ -197,8 +201,22 @@ class RaporController extends Controller
         ));
         $final = $components === [] ? null : (int) round(array_sum($components) / \count($components));
 
+        $setting = Setting::query()->first(['logo', 'favicon']);
+        $schoolLogoUrl = $setting?->logo
+            ? asset('/storage/'.ltrim($setting->logo, '/'))
+            : ($setting?->favicon ? asset($setting->favicon) : null);
+
+        $teacherName = $student->teachers->name ?? $student->industries?->teachers?->name;
+        $pembimbingName = $student->industries?->pembimbingNormatif?->name;
+
         return Inertia::render('rapor/show', [
             'pembimbingSignatureUrl' => $this->resolvePembimbingSignatureUrl($student),
+            'schoolLogoUrl' => $schoolLogoUrl,
+            'industryLogoUrl' => $student->industries?->logoUrl,
+            'signatories' => [
+                'teacherName' => $teacherName,
+                'pembimbingName' => $pembimbingName,
+            ],
             'student' => [
                 'id' => $student->id,
                 'name' => $student->name,
@@ -207,21 +225,148 @@ class RaporController extends Controller
                 'department' => $student->departements?->name,
                 'industry' => $student->industries?->name,
                 'period' => $student->pkl_period?->name_period,
-                'startLabel' => $student->pkl_start?->translatedFormat('d F Y'),
-                'endLabel' => $student->pkl_end?->translatedFormat('d F Y'),
+                'startLabel' => $student->pkl_start?->locale('id')->translatedFormat('d F Y'),
+                'endLabel' => $student->pkl_end?->locale('id')->translatedFormat('d F Y'),
                 'eligible' => $student->status_pkl === 'selesai',
             ],
             'teknis' => $teknis,
             'nonTeknis' => $nonTeknis,
             'sidang' => $sidang,
-            'attendance' => $this->attendanceRecap((int) $student->user_id),
+            'attendance' => $this->attendanceRecap($student),
             'summary' => [
                 'final' => $final,
                 'grade' => Evaluation::gradeFor($final),
                 'qualification' => Evaluation::qualificationFor($final),
             ],
             'qr' => $this->qr->verificationQr($student),
-            'printedAt' => Carbon::now()->translatedFormat('d F Y'),
+            'printedAt' => Carbon::now()->locale('id')->translatedFormat('d F Y'),
+            'printedYear' => Carbon::now()->year,
+        ]);
+    }
+
+    /**
+     * Halaman cetak / unduh PDF massal Penilaian PKL untuk seluruh siswa
+     * dalam cakupan role (dan filter jurusan/kelas opsional).
+     */
+    public function bulkPrint(Request $request): Response
+    {
+        /** @var User $user */
+        $user = $request->user();
+        abort_if($user->hasAnyRole(['siswa', 'orangtua']), 403);
+
+        $departemenId = $request->integer('departemen_id') ?: null;
+        $classId = $request->integer('class_id') ?: null;
+
+        $students = $this->scopedStudents($user)
+            ->when($departemenId !== null, fn ($query) => $query->where('departemen_id', $departemenId))
+            ->when($classId !== null, fn ($query) => $query->where('class_id', $classId))
+            ->with([
+                'classes:id,name',
+                'industries:id,name,logo_path,pembimbing_id,teacher_id',
+                'industries.pembimbingNormatif:id,name',
+                'industries.teachers:id,name',
+                'teachers:id,name',
+                'departements:id,name',
+                'pkl_period:id,name_period',
+                'evaluations:id,student_id,aspek_produktif_id,score,technical_label',
+                'attendanceRecap',
+                'attendances:id,user_id,date,status,arrivalTime,departureTime',
+            ])
+            ->orderBy('name')
+            ->get();
+
+        $aspects = AspekProduktif::query()
+            ->orderBy('no')
+            ->orderBy('id')
+            ->get(['id', 'category', 'no', 'kemampuan']);
+
+        $setting = Setting::query()->first(['logo', 'favicon']);
+        $schoolLogoUrl = $setting?->logo
+            ? asset('/storage/'.ltrim($setting->logo, '/'))
+            : ($setting?->favicon ? asset($setting->favicon) : null);
+
+        $industryIds = $students->pluck('industri_id')->filter()->unique()->all();
+        $signaturesByIndustry = $industryIds === []
+            ? collect()
+            : User::query()
+                ->whereNotNull('signature_path')
+                ->whereHas('pembimbing.industry', fn ($q) => $q->whereIn('id', $industryIds))
+                ->with('pembimbing.industry:id,pembimbing_id')
+                ->get(['id', 'signature_path'])
+                ->mapWithKeys(function (User $u): array {
+                    $industryId = $u->pembimbing?->industry?->id;
+
+                    return $industryId ? [$industryId => '/storage/'.ltrim((string) $u->signature_path, '/')] : [];
+                });
+
+        $printedYear = (int) now()->format('Y');
+
+        $items = $students->map(function (Student $student) use ($aspects, $schoolLogoUrl, $signaturesByIndustry, $printedYear): array {
+            $scores = $student->evaluations->keyBy('aspek_produktif_id');
+            $teknis = $this->aspectRows($aspects, $scores, AspekProduktif::CATEGORY_TEKNIS);
+            $nonTeknis = $this->aspectRows($aspects, $scores, AspekProduktif::CATEGORY_NON_TEKNIS);
+
+            $recap = $student->attendanceRecap;
+            if ($recap !== null) {
+                $attendance = [
+                    'hadir' => $recap->hadir,
+                    'izin' => $recap->izin,
+                    'sakit' => $recap->sakit,
+                    'alpha' => $recap->alpha,
+                ];
+            } else {
+                $attendance = [
+                    'hadir' => $student->attendances
+                        ->filter(fn (Attendance $att): bool => $att->countsAsPresent())
+                        ->unique(fn (Attendance $att): string => $att->date->toDateString())
+                        ->count(),
+                    'izin' => $student->attendances
+                        ->filter(fn (Attendance $att): bool => mb_strtolower((string) $att->status) === 'izin')
+                        ->count(),
+                    'sakit' => $student->attendances
+                        ->filter(fn (Attendance $att): bool => mb_strtolower((string) $att->status) === 'sakit')
+                        ->count(),
+                    'alpha' => $student->attendances
+                        ->filter(fn (Attendance $att): bool => mb_strtolower((string) $att->status) === 'alpha')
+                        ->count(),
+                ];
+            }
+
+            return [
+                'student' => [
+                    'id' => $student->id,
+                    'name' => $student->name,
+                    'nis' => $student->nis,
+                    'class' => $student->classes?->name,
+                    'department' => $student->departements?->name,
+                    'industry' => $student->industries?->name,
+                    'period' => $student->pkl_period?->name_period,
+                    'startLabel' => $student->pkl_start?->locale('id')->translatedFormat('d F Y'),
+                    'endLabel' => $student->pkl_end?->locale('id')->translatedFormat('d F Y'),
+                ],
+                'teknis' => $teknis,
+                'nonTeknis' => $nonTeknis,
+                'attendance' => $attendance,
+                'printedYear' => $printedYear,
+                'pembimbingSignatureUrl' => $student->industri_id
+                    ? ($signaturesByIndustry->get($student->industri_id) ?? null)
+                    : null,
+                'schoolLogoUrl' => $schoolLogoUrl,
+                'industryLogoUrl' => $student->industries?->logoUrl,
+                'signatories' => [
+                    'teacherName' => $student->teachers->name ?? $student->industries?->teachers?->name,
+                    'pembimbingName' => $student->industries?->pembimbingNormatif?->name,
+                ],
+            ];
+        })->all();
+
+        return Inertia::render('rapor/bulk-print', [
+            'items' => $items,
+            'studentCount' => $students->count(),
+            'filters' => [
+                'departemen_id' => $departemenId ? (string) $departemenId : '',
+                'class_id' => $classId ? (string) $classId : '',
+            ],
         ]);
     }
 
@@ -300,12 +445,25 @@ class RaporController extends Controller
     }
 
     /**
-     * Rekap kehadiran per status untuk seorang siswa (via user_id).
+     * Rekap kehadiran per status untuk seorang siswa (via attendanceRecap bila
+     * sudah disesuaikan lewat import Excel, selain itu dihitung dari tabel attendances).
      *
      * @return array{hadir: int, izin: int, sakit: int, alpha: int}
      */
-    private function attendanceRecap(int $userId): array
+    private function attendanceRecap(Student $student): array
     {
+        $recap = $student->attendanceRecap()->first();
+        if ($recap !== null) {
+            return [
+                'hadir' => $recap->hadir,
+                'izin' => $recap->izin,
+                'sakit' => $recap->sakit,
+                'alpha' => $recap->alpha,
+            ];
+        }
+
+        $userId = (int) $student->user_id;
+
         /** @var Collection<string, int> $counts */
         $counts = Attendance::query()
             ->where('user_id', $userId)

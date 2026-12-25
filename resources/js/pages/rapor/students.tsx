@@ -1,5 +1,5 @@
 import { Link, router } from '@inertiajs/react';
-import { FileText, Search } from 'lucide-react';
+import { Download, FileText, Search } from 'lucide-react';
 import { useState } from 'react';
 import {
     classes,
@@ -56,10 +56,23 @@ export default function RaporStudents({
                     ]}
                 />
 
-                <h2 className="mt-4 text-base font-bold text-ink">
-                    Rapor kelas {klass.name}
-                </h2>
-                <p className="text-sm text-muted">{rows.total} murid</p>
+                <div className="mt-4 flex flex-wrap items-center justify-between gap-3">
+                    <div>
+                        <h2 className="text-base font-bold text-ink">
+                            Rapor kelas {klass.name}
+                        </h2>
+                        <p className="text-sm text-muted">{rows.total} murid</p>
+                    </div>
+                    {rows.total > 0 && (
+                        <Link
+                            href={`/penilaian/cetak-masal?class_id=${klass.id}`}
+                            className="inline-flex items-center gap-2 rounded-xl bg-primary px-4 py-2 text-xs font-semibold text-white transition-colors hover:bg-primary-hover"
+                        >
+                            <Download className="size-4" />
+                            Download Semua Kelas Ini
+                        </Link>
+                    )}
+                </div>
 
                 <form
                     onSubmit={(event) => {

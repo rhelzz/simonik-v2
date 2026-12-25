@@ -1,9 +1,10 @@
 import { Link } from '@inertiajs/react';
-import { AlertCircle, ChevronRight, Download, School } from 'lucide-react';
+import { AlertCircle, ChevronRight, School } from 'lucide-react';
 import {
     index,
     students,
 } from '@/actions/App/Http/Controllers/AssessmentController';
+import { AssessmentDownloadDropdown } from '@/components/assessments/download-dropdown';
 import { Breadcrumb } from '@/components/ui/breadcrumb';
 import { AppLayout } from '@/layouts/app-layout';
 
@@ -39,13 +40,11 @@ export default function AssessmentsClasses({ departemen, classes }: Props) {
                             Kelas pada jurusan {departemen.name}.
                         </p>
                     </div>
-                    <a
-                        href={`/penilaian/jurusan/${departemen.id}/export`}
-                        className="inline-flex items-center gap-2 self-start rounded-xl border border-line bg-canvas/60 px-3.5 py-2 text-xs font-semibold text-ink transition-colors hover:border-primary/40 hover:bg-canvas sm:self-auto"
-                    >
-                        <Download className="size-4 text-primary" />
-                        Download Nilai PKL (.xlsx)
-                    </a>
+                    <AssessmentDownloadDropdown
+                        label="Download Penilaian PKL"
+                        excelUrl={`/penilaian/jurusan/${departemen.id}/export`}
+                        pdfUrl={`/penilaian/cetak-masal?departemen_id=${departemen.id}`}
+                    />
                 </div>
 
                 {classes.length === 0 ? (

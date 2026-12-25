@@ -152,6 +152,7 @@ class AssessmentTest extends TestCase
                     $s['teknis']->id => 'Pengembangan Backend API',
                 ],
             ])
+            ->assertRedirect("/rapor/{$s['student']->id}")
             ->assertSessionHas('success');
 
         $this->assertDatabaseHas('evaluations', [
@@ -213,15 +214,93 @@ class AssessmentTest extends TestCase
             ->assertForbidden();
     }
 
-    public function test_admin_cannot_submit_scores(): void
+    public function test_admin_can_input_scores_for_unassessed_student(): void
     {
         $s = $this->scenario();
 
         $this->actingAs($this->user('admin'))
             ->put("/penilaian/{$s['student']->id}", [
-                'scores' => [$s['nonTeknis']->id => 80],
+                'scores' => [
+                    $s['teknis']->id => 85,
+                    $s['nonTeknis']->id => 90,
+                ],
+                'labels' => [
+                    $s['teknis']->id => 'Pengembangan Sistem Web',
+                ],
             ])
-            ->assertForbidden();
+            ->assertRedirect("/penilaian/kelas/{$s['student']->class_id}")
+            ->assertSessionHas('success');
+
+        $this->assertDatabaseHas('evaluations', [
+            'student_id' => $s['student']->id,
+            'aspek_produktif_id' => $s['teknis']->id,
+            'score' => 85,
+            'technical_label' => 'Pengembangan Sistem Web',
+        ]);
+
+        $this->assertDatabaseHas('evaluations', [
+            'student_id' => $s['student']->id,
+            'aspek_produktif_id' => $s['nonTeknis']->id,
+            'score' => 90,
+        ]);
+    }
+
+    public function test_admin_can_edit_scores_already_assessed_by_pembimbing(): void
+    {
+        $s = $this->scenario();
+
+        $this->actingAs($s['pembimbing'])
+            ->put("/penilaian/{$s['student']->id}", [
+                'scores' => [
+                    $s['teknis']->id => 70,
+                    $s['nonTeknis']->id => 75,
+                ],
+                'labels' => [
+                    $s['teknis']->id => 'Dasar Pemrograman',
+                ],
+            ])
+            ->assertRedirect("/rapor/{$s['student']->id}");
+
+        $this->actingAs($this->user('admin'))
+            ->put("/penilaian/{$s['student']->id}", [
+                'scores' => [
+                    $s['teknis']->id => 92,
+                    $s['nonTeknis']->id => 88,
+                ],
+                'labels' => [
+                    $s['teknis']->id => 'Pemrograman Fullstack',
+                ],
+            ])
+            ->assertRedirect("/penilaian/kelas/{$s['student']->class_id}")
+            ->assertSessionHas('success');
+
+        $this->assertDatabaseHas('evaluations', [
+            'student_id' => $s['student']->id,
+            'aspek_produktif_id' => $s['teknis']->id,
+            'score' => 92,
+            'technical_label' => 'Pemrograman Fullstack',
+        ]);
+
+        $this->assertDatabaseHas('evaluations', [
+            'student_id' => $s['student']->id,
+            'aspek_produktif_id' => $s['nonTeknis']->id,
+            'score' => 88,
+        ]);
+    }
+
+    public function test_show_exposes_capability_flags_for_admin(): void
+    {
+        $s = $this->scenario();
+
+        $this->actingAs($this->user('admin'))
+            ->get("/penilaian/{$s['student']->id}")
+            ->assertOk()
+            ->assertInertia(fn (Assert $page) => $page
+                ->component('assessments/show')
+                ->where('can.nonTeknis', true)
+                ->where('can.teknis', true)
+                ->where('requiresSignature', false)
+            );
     }
 
     public function test_show_exposes_capability_flags_for_guru(): void
@@ -251,6 +330,7 @@ class AssessmentTest extends TestCase
                 ->component('assessments/show')
                 ->where('can.nonTeknis', true)
                 ->where('can.teknis', true)
+                ->where('requiresSignature', true)
                 ->has('nonTeknis', 1)
                 ->has('teknis', 1)
             );
@@ -404,5 +484,24 @@ class AssessmentTest extends TestCase
 
         $response->assertOk();
         $this->assertStringContainsString('rekap-nilai-', (string) $response->headers->get('content-disposition'));
+    }
+
+    public function test_admin_can_export_all_assessments_excel(): void
+    {
+        $this->scenario();
+        $admin = $this->user('admin');
+
+        $response = $this->actingAs($admin)
+            ->get('/penilaian/export');
+
+        $response->assertOk();
+        $this->assertStringContainsString('rekap-nilai-pkl-semua.xlsx', (string) $response->headers->get('content-disposition'));
+    }
+
+    public function test_siswa_cannot_export_all_assessments_excel(): void
+    {
+        $this->actingAs($this->user('siswa'))
+            ->get('/penilaian/export')
+            ->assertForbidden();
     }
 }

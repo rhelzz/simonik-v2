@@ -1,5 +1,5 @@
 import { Link, router } from '@inertiajs/react';
-import { AlertCircle, ClipboardList, Download, Search } from 'lucide-react';
+import { AlertCircle, ClipboardList, Search } from 'lucide-react';
 import { useState } from 'react';
 import {
     classes,
@@ -7,6 +7,7 @@ import {
     show,
     students,
 } from '@/actions/App/Http/Controllers/AssessmentController';
+import { AssessmentDownloadDropdown } from '@/components/assessments/download-dropdown';
 import { Breadcrumb } from '@/components/ui/breadcrumb';
 import { Pagination } from '@/components/ui/pagination';
 import { AppLayout } from '@/layouts/app-layout';
@@ -92,13 +93,11 @@ export default function AssessmentsStudents({
                             {rows.total} murid · {aspectTotal} aspek penilaian
                         </p>
                     </div>
-                    <a
-                        href={`/penilaian/kelas/${klass.id}/export`}
-                        className="inline-flex items-center gap-2 self-start rounded-xl border border-line bg-canvas/60 px-3.5 py-2 text-xs font-semibold text-ink transition-colors hover:border-primary/40 hover:bg-canvas sm:self-auto"
-                    >
-                        <Download className="size-4 text-primary" />
-                        Download Nilai PKL (.xlsx)
-                    </a>
+                    <AssessmentDownloadDropdown
+                        label="Download Penilaian PKL"
+                        excelUrl={`/penilaian/kelas/${klass.id}/export`}
+                        pdfUrl={`/penilaian/cetak-masal?class_id=${klass.id}`}
+                    />
                 </div>
 
                 {/* Filter Status: Semua, Penilaian Sudah, Penilaian Belum */}

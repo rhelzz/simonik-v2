@@ -187,6 +187,20 @@ class AssessmentController extends Controller
     }
 
     /**
+     * Unduh berkas rekap nilai PKL seluruh siswa dalam cakupan role (.xlsx).
+     */
+    public function exportAll(Request $request): BinaryFileResponse
+    {
+        /** @var User $user */
+        $user = $request->user();
+        abort_if($user->hasAnyRole(['siswa', 'orangtua']), 403);
+
+        $query = $this->scopedStudents($user);
+
+        return Excel::download(new AssessmentExport($query), 'rekap-nilai-pkl-semua.xlsx');
+    }
+
+    /**
      * Unduh berkas rekap nilai PKL seluruh siswa dalam satu kelas (.xlsx).
      */
     public function exportClass(Request $request, Classes $class): BinaryFileResponse
@@ -298,6 +312,8 @@ class AssessmentController extends Controller
             })
             ->all();
 
+        $canEdit = $user->hasAnyRole(['admin', 'pembimbing']);
+
         return Inertia::render('assessments/show', [
             'student' => [
                 'id' => $student->id,
@@ -309,9 +325,10 @@ class AssessmentController extends Controller
             'teknis' => $rows(AspekProduktif::CATEGORY_TEKNIS),
             'nonTeknis' => $rows(AspekProduktif::CATEGORY_NON_TEKNIS),
             'can' => [
-                'teknis' => $user->hasRole('pembimbing'),
-                'nonTeknis' => $user->hasRole('pembimbing'),
+                'teknis' => $canEdit,
+                'nonTeknis' => $canEdit,
             ],
+            'requiresSignature' => $user->hasRole('pembimbing'),
             'existingSignatureUrl' => $user->signature_path
                 ? '/storage/'.ltrim($user->signature_path, '/')
                 : null,
@@ -321,27 +338,26 @@ class AssessmentController extends Controller
 
     private function resolvePembimbingSignatureUrl(Student $student): ?string
     {
-        if (! $student->industry_id) {
+        if (! $student->industri_id) {
             return null;
         }
 
         $path = User::query()
             ->whereNotNull('signature_path')
-            ->whereHas('pembimbing.industry', fn ($q) => $q->whereKey($student->industry_id))
+            ->whereHas('pembimbing.industry', fn ($q) => $q->whereKey($student->industri_id))
             ->value('signature_path');
 
         return $path ? '/storage/'.ltrim($path, '/') : null;
     }
 
     /**
-     * Simpan nilai siswa. Hanya pembimbing industri yang dapat mengisi nilai teknis & non-teknis
-     * (route di-gate `role:pembimbing`).
+     * Simpan nilai siswa. Pembimbing industri (disertai TTD) dan admin dapat mengisi/mengedit nilai teknis & non-teknis.
      */
     public function update(AssessmentRequest $request, Student $student): RedirectResponse
     {
         /** @var User $user */
         $user = $request->user();
-        abort_unless($user->hasRole('pembimbing'), 403);
+        abort_unless($user->hasAnyRole(['admin', 'pembimbing']), 403);
         abort_unless($this->scopedStudents($user)->whereKey($student->id)->exists(), 403);
 
         $allowedAspects = AspekProduktif::query()
@@ -379,9 +395,20 @@ class AssessmentController extends Controller
             );
         }
 
-        $this->storePembimbingSignature($request, $user);
+        $isPembimbing = $user->hasRole('pembimbing');
+        if ($isPembimbing) {
+            $this->storePembimbingSignature($request, $user);
 
-        return back()->with('success', 'Nilai dan tanda tangan berhasil disimpan.');
+            return redirect()
+                ->route('rapor.show', $student->id)
+                ->with('success', 'Nilai dan tanda tangan berhasil disimpan.');
+        }
+
+        $redirect = $student->class_id !== null
+            ? redirect()->route('assessments.students', $student->class_id)
+            : redirect()->route('assessments.index');
+
+        return $redirect->with('success', 'Nilai berhasil disimpan.');
     }
 
     /**

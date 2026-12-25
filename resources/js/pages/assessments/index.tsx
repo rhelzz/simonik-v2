@@ -1,16 +1,19 @@
-import { Link } from '@inertiajs/react';
+import { Link, usePage } from '@inertiajs/react';
 import {
     AlertCircle,
     ChevronRight,
     CircleHelp,
     ClipboardList,
+    Info,
     Network,
 } from 'lucide-react';
 import { useState } from 'react';
 import { classes } from '@/actions/App/Http/Controllers/AssessmentController';
+import { AssessmentDownloadDropdown } from '@/components/assessments/download-dropdown';
 import { GradeInfoModal } from '@/components/grade-info-modal';
 import { ScopeNote } from '@/components/ui/scope-note';
 import { AppLayout } from '@/layouts/app-layout';
+import type { SharedData } from '@/types';
 
 type DepartemenCard = {
     id: number;
@@ -31,6 +34,8 @@ export default function AssessmentsIndex({
     scopeLabel,
 }: Props) {
     const [gradeInfoOpen, setGradeInfoOpen] = useState(false);
+    const { auth } = usePage<SharedData>().props;
+    const isAdmin = auth.roles?.includes('admin');
 
     return (
         <AppLayout
@@ -48,21 +53,47 @@ export default function AssessmentsIndex({
             }
         >
             <section className="rounded-3xl bg-surface p-5 sm:p-6">
-                <div className="flex items-start gap-3">
-                    <span className="grid size-10 shrink-0 place-items-center rounded-2xl bg-primary/10 text-primary">
-                        <ClipboardList className="size-5" />
-                    </span>
-                    <div>
-                        <h2 className="text-base font-bold text-ink">
-                            Rekap penilaian
-                        </h2>
-                        <p className="text-sm text-muted">
-                            Pilih jurusan untuk menelusuri kelas, murid, lalu
-                            rekap nilai · {aspectTotal} aspek penilaian.
-                        </p>
-                        <ScopeNote label={scopeLabel} />
+                <div className="flex flex-wrap items-start justify-between gap-3">
+                    <div className="flex items-start gap-3">
+                        <span className="grid size-10 shrink-0 place-items-center rounded-2xl bg-primary/10 text-primary">
+                            <ClipboardList className="size-5" />
+                        </span>
+                        <div>
+                            <h2 className="text-base font-bold text-ink">
+                                Rekap penilaian
+                            </h2>
+                            <p className="text-sm text-muted">
+                                Pilih jurusan untuk menelusuri kelas, murid,
+                                lalu rekap nilai · {aspectTotal} aspek
+                                penilaian.
+                            </p>
+                            <ScopeNote label={scopeLabel} />
+                        </div>
                     </div>
+
+                    {departemens.length > 0 && (
+                        <AssessmentDownloadDropdown
+                            label="Download Semua Penilaian PKL"
+                            excelUrl="/penilaian/export"
+                            pdfUrl="/penilaian/cetak-masal"
+                        />
+                    )}
                 </div>
+
+                {isAdmin && (
+                    <div className="mt-4 flex items-start gap-2.5 rounded-2xl border border-primary/20 bg-primary/5 px-4 py-3 text-sm text-ink">
+                        <Info className="mt-0.5 size-4 shrink-0 text-primary" />
+                        <p>
+                            Admin dapat <strong>mengisi atau mengedit</strong>{' '}
+                            nilai PKL (aspek Non-Teknis &amp; Teknis), baik
+                            untuk murid yang belum dinilai maupun yang sudah
+                            dinilai pembimbing industri. Pilih{' '}
+                            <strong>Jurusan → Kelas → Murid</strong>, lalu klik{' '}
+                            <strong>Nilai</strong> atau{' '}
+                            <strong>Lihat / Edit Nilai</strong>.
+                        </p>
+                    </div>
+                )}
 
                 {departemens.length === 0 ? (
                     <div className="mt-6 flex flex-col items-center gap-2 rounded-2xl border border-dashed border-line py-14 text-center">

@@ -137,6 +137,9 @@ Route::middleware('auth')->group(function () {
     Route::patch('profile', [ProfileController::class, 'update'])->name('profile.update');
     Route::patch('profile/data-diri', [ProfileController::class, 'updateStudentProfile'])->name('profile.student.update');
     Route::patch('profile/industri', [ProfileController::class, 'updateIndustryProfile'])->name('profile.industry.update');
+    Route::post('profile/industri/logo', [ProfileController::class, 'updateIndustryLogo'])
+        ->middleware('role:pembimbing')
+        ->name('profile.industry.logo.update');
     Route::put('password', [PasswordController::class, 'update'])->name('password.update');
 
     // Pengaturan favicon situs & User Management — hanya Super Admin.
@@ -151,6 +154,7 @@ Route::middleware('auth')->group(function () {
         Route::delete('users/{user}', [UserController::class, 'destroy'])->name('users.destroy');
         Route::get('pengaturan-website', [WebsiteSettingController::class, 'edit'])->name('website-settings.edit');
         Route::put('pengaturan-website', [WebsiteSettingController::class, 'update'])->name('website-settings.update');
+        Route::put('pengaturan-website/logo', [WebsiteSettingController::class, 'updateLogo'])->name('website-settings.logo.update');
         Route::put('pengaturan-website/popup', [WebsiteSettingController::class, 'updatePopup'])->name('website-settings.popup.update');
 
         // CMS Landing Page & SEO.
@@ -276,6 +280,10 @@ Route::middleware('auth')->group(function () {
     });
 
     // Sertifikat — daftar & cetak per siswa (admin/kaprog/wakasek/pembimbing lihat sesuai lingkup; siswa miliknya).
+    Route::middleware('role:admin|kaprog|wakasek|pembimbing')->group(function () {
+        Route::get('sertifikat/cetak-masal', [CertificateController::class, 'bulkPrint'])->name('certificates.bulk-print');
+    });
+
     Route::middleware('role:admin|kaprog|wakasek|siswa|pembimbing')->group(function () {
         Route::get('sertifikat', [CertificateController::class, 'index'])->name('certificates.index');
         Route::get('sertifikat/{student}', [CertificateController::class, 'show'])->name('certificates.show');
@@ -292,17 +300,23 @@ Route::middleware('auth')->group(function () {
         Route::get('rapor/{student}', [RaporController::class, 'show'])->name('rapor.show');
     });
 
-    // Rekap Penilaian — lihat (semua cakupan) + input nilai (pembimbing industri).
+    // Rekap Penilaian — lihat (semua cakupan) + input nilai (pembimbing industri & admin).
     Route::middleware('role:admin|kaprog|wakasek|guru|pembimbing|siswa|orangtua')->group(function () {
         // Penelusuran berjenjang: Jurusan -> Kelas -> Murid -> rekap nilai.
         Route::get('penilaian', [AssessmentController::class, 'index'])->name('assessments.index');
+        Route::get('penilaian/export', [AssessmentController::class, 'exportAll'])
+            ->middleware('role:admin|kaprog|wakasek|guru|pembimbing')
+            ->name('assessments.export-all');
+        Route::get('penilaian/cetak-masal', [RaporController::class, 'bulkPrint'])
+            ->middleware('role:admin|kaprog|wakasek|guru|pembimbing')
+            ->name('assessments.bulk-print');
         Route::get('penilaian/jurusan/{departemen}', [AssessmentController::class, 'classes'])->name('assessments.classes');
         Route::get('penilaian/jurusan/{departemen}/export', [AssessmentController::class, 'exportDepartemen'])->name('assessments.export-departemen');
         Route::get('penilaian/kelas/{class}', [AssessmentController::class, 'students'])->name('assessments.students');
         Route::get('penilaian/kelas/{class}/export', [AssessmentController::class, 'exportClass'])->name('assessments.export-class');
         Route::get('penilaian/{student}', [AssessmentController::class, 'show'])->name('assessments.show');
         Route::put('penilaian/{student}', [AssessmentController::class, 'update'])
-            ->middleware('role:pembimbing')
+            ->middleware('role:admin|pembimbing')
             ->name('assessments.update');
     });
 
@@ -399,6 +413,12 @@ Route::middleware('auth')->group(function () {
     Route::middleware('role:admin|kaprog|wakasek|guru|pembimbing|orangtua')->group(function () {
         // Data Absen.
         Route::get('monitoring/absen', [AttendanceMonitorController::class, 'index'])->name('attendance-monitor.index');
+        Route::get('monitoring/absen/rekap/export', [AttendanceMonitorController::class, 'exportRecap'])
+            ->middleware('role:admin|kaprog|wakasek|guru|pembimbing')
+            ->name('attendance-monitor.recap.export');
+        Route::post('monitoring/absen/rekap/import', [AttendanceMonitorController::class, 'importRecap'])
+            ->middleware('role:admin|guru')
+            ->name('attendance-monitor.recap.import');
         Route::get('monitoring/absen/jurusan/{departemen}', [AttendanceMonitorController::class, 'classes'])->name('attendance-monitor.classes');
         Route::get('monitoring/absen/kelas/{class}', [AttendanceMonitorController::class, 'students'])->name('attendance-monitor.students');
         Route::get('monitoring/absen/murid/{student}', [AttendanceMonitorController::class, 'show'])->name('attendance-monitor.show');

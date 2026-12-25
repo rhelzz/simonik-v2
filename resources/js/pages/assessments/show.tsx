@@ -42,6 +42,7 @@ type AssessmentShowProps = {
     teknis: AspectScoreRow[];
     nonTeknis: AspectScoreRow[];
     can: { teknis: boolean; nonTeknis: boolean };
+    requiresSignature: boolean;
     existingSignatureUrl: string | null;
     pembimbingSignatureUrl: string | null;
 };
@@ -60,6 +61,7 @@ export default function AssessmentShow({
     teknis,
     nonTeknis,
     can,
+    requiresSignature,
     existingSignatureUrl,
     pembimbingSignatureUrl,
 }: AssessmentShowProps) {
@@ -88,7 +90,16 @@ export default function AssessmentShow({
 
     function submit(event: FormEvent) {
         event.preventDefault();
-        setSignatureOpen(true);
+
+        if (requiresSignature) {
+            setSignatureOpen(true);
+
+            return;
+        }
+
+        form.put(update.url(student.id), {
+            preserveScroll: true,
+        });
     }
 
     function submitWithSignature(payload: SignaturePayload) {
@@ -141,7 +152,11 @@ export default function AssessmentShow({
 
                 <ScoreTable
                     title="Aspek Non-Teknis"
-                    subtitle="Dinilai pembimbing industri"
+                    subtitle={
+                        can.nonTeknis && !requiresSignature
+                            ? 'Dapat diisi atau diedit oleh admin maupun pembimbing industri'
+                            : 'Dinilai pembimbing industri'
+                    }
                     rows={nonTeknis}
                     editable={can.nonTeknis}
                     scores={form.data.scores}
@@ -159,7 +174,11 @@ export default function AssessmentShow({
 
                 <ScoreTable
                     title="Aspek Teknis"
-                    subtitle="Dinilai pembimbing industri"
+                    subtitle={
+                        can.teknis && !requiresSignature
+                            ? 'Dapat diisi atau diedit oleh admin maupun pembimbing industri'
+                            : 'Dinilai pembimbing industri'
+                    }
                     rows={teknis}
                     editable={can.teknis}
                     scores={form.data.scores}
@@ -201,7 +220,7 @@ export default function AssessmentShow({
                         <h3 className="font-display text-sm font-bold text-ink">
                             Tanda Tangan Pembimbing Industri
                         </h3>
-                        <div className="mt-3 inline-flex rounded-2xl border border-border bg-white p-3">
+                        <div className="border-border mt-3 inline-flex rounded-2xl border bg-white p-3">
                             <img
                                 src={pembimbingSignatureUrl}
                                 alt="Tanda tangan pembimbing industri"
@@ -215,13 +234,15 @@ export default function AssessmentShow({
                 open={gradeInfoOpen}
                 onClose={() => setGradeInfoOpen(false)}
             />
-            <SignatureModal
-                open={signatureOpen}
-                existingSignatureUrl={existingSignatureUrl}
-                processing={form.processing}
-                onClose={() => setSignatureOpen(false)}
-                onConfirm={submitWithSignature}
-            />
+            {requiresSignature && (
+                <SignatureModal
+                    open={signatureOpen}
+                    existingSignatureUrl={existingSignatureUrl}
+                    processing={form.processing}
+                    onClose={() => setSignatureOpen(false)}
+                    onConfirm={submitWithSignature}
+                />
+            )}
         </AppLayout>
     );
 }
@@ -328,7 +349,7 @@ function ScoreTable({
                                                         )
                                                     }
                                                     placeholder="Tulis kemampuan teknis (cth. Pemrograman Web, Desain UI, dll)"
-                                                    className="w-full rounded-xl border border-line bg-canvas/40 px-3.5 py-2 text-sm text-ink transition-colors focus:border-primary focus:ring-2 focus:ring-primary/20 focus:outline-none"
+                                                    className="w-full rounded-xl border border-primary/35 bg-surface px-3.5 py-2 text-sm text-ink shadow-xs transition-colors placeholder:text-ink/40 focus:border-primary focus:ring-2 focus:ring-primary/25 focus:outline-none"
                                                 />
                                             ) : (
                                                 (row.label ?? row.kemampuan)
@@ -337,7 +358,7 @@ function ScoreTable({
                                         <td className="py-4 align-middle">
                                             {editable ? (
                                                 <div>
-                                                    <div className="flex w-36 items-center overflow-hidden rounded-xl border border-line bg-canvas/40 shadow-2xs transition-colors focus-within:border-primary focus-within:ring-2 focus-within:ring-primary/20">
+                                                    <div className="flex w-40 items-center overflow-hidden rounded-xl border border-primary/45 bg-surface shadow-xs ring-1 ring-primary/10 transition-all focus-within:border-primary focus-within:ring-2 focus-within:ring-primary/25">
                                                         <button
                                                             type="button"
                                                             disabled={
@@ -354,11 +375,11 @@ function ScoreTable({
                                                                         : -1,
                                                                 )
                                                             }
-                                                            className="flex size-9 shrink-0 items-center justify-center text-muted transition-colors hover:bg-canvas hover:text-ink disabled:cursor-not-allowed disabled:opacity-30 disabled:hover:bg-transparent"
+                                                            className="flex size-9 shrink-0 items-center justify-center border-r border-primary/20 bg-primary/10 text-primary transition-colors hover:bg-primary hover:text-white disabled:cursor-not-allowed disabled:opacity-35 disabled:hover:bg-primary/10 disabled:hover:text-primary"
                                                             title="Kurangi nilai (-1, Shift: -5)"
                                                             aria-label="Kurangi nilai"
                                                         >
-                                                            <Minus className="size-3.5" />
+                                                            <Minus className="size-4" />
                                                         </button>
                                                         <input
                                                             type="number"
@@ -372,8 +393,8 @@ function ScoreTable({
                                                                         .value,
                                                                 )
                                                             }
-                                                            placeholder="0-100"
-                                                            className="w-full min-w-0 [appearance:textfield] bg-transparent px-1 py-1.5 text-center text-sm font-semibold text-ink placeholder:text-muted/60 focus:outline-none [&::-webkit-inner-spin-button]:appearance-none [&::-webkit-outer-spin-button]:appearance-none"
+                                                            placeholder="0–100"
+                                                            className="w-full min-w-0 [appearance:textfield] bg-transparent px-1.5 py-1.5 text-center text-sm font-bold text-ink placeholder:font-medium placeholder:text-ink/45 focus:outline-none [&::-webkit-inner-spin-button]:appearance-none [&::-webkit-outer-spin-button]:appearance-none"
                                                         />
                                                         <button
                                                             type="button"
@@ -392,11 +413,11 @@ function ScoreTable({
                                                                         : 1,
                                                                 )
                                                             }
-                                                            className="flex size-9 shrink-0 items-center justify-center text-muted transition-colors hover:bg-canvas hover:text-ink disabled:cursor-not-allowed disabled:opacity-30 disabled:hover:bg-transparent"
+                                                            className="flex size-9 shrink-0 items-center justify-center border-l border-primary/20 bg-primary/10 text-primary transition-colors hover:bg-primary hover:text-white disabled:cursor-not-allowed disabled:opacity-35 disabled:hover:bg-primary/10 disabled:hover:text-primary"
                                                             title="Tambah nilai (+1, Shift: +5)"
                                                             aria-label="Tambah nilai"
                                                         >
-                                                            <Plus className="size-3.5" />
+                                                            <Plus className="size-4" />
                                                         </button>
                                                     </div>
                                                     {error && (
