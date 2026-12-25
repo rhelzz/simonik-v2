@@ -3,12 +3,14 @@
 namespace App\Http\Controllers;
 
 use App\Actions\ResetStudentRecords;
+use App\Exports\AttendanceRecapExport;
 use App\Http\Controllers\Concerns\ScopesStudentsByRole;
 use App\Http\Controllers\Concerns\SummarizesParticipation;
 use App\Http\Controllers\Concerns\SummarizesStudentPerformance;
 use App\Http\Requests\PreviewResetRecordsRequest;
 use App\Http\Requests\ResetRecordsRequest;
 use App\Http\Requests\StoreProxyAttendanceRequest;
+use App\Imports\AttendanceRecapImport;
 use App\Models\Attendance;
 use App\Models\Classes;
 use App\Models\Departemen;
@@ -27,6 +29,8 @@ use Illuminate\Support\Carbon;
 use Illuminate\Support\Facades\DB;
 use Inertia\Inertia;
 use Inertia\Response;
+use Maatwebsite\Excel\Facades\Excel;
+use Symfony\Component\HttpFoundation\BinaryFileResponse;
 
 /**
  * Monitoring Data Absen berjenjang (Jurusan -> Kelas -> Murid -> rekap performa)
@@ -220,6 +224,8 @@ class AttendanceMonitorController extends Controller
             'can' => [
                 'proxyAttendance' => $user->hasAnyRole(['admin', 'guru', 'pembimbing']),
                 'reset' => $user->hasRole('admin'),
+                'exportRecap' => $user->hasAnyRole(['admin', 'kaprog', 'wakasek', 'guru', 'pembimbing']),
+                'importRecap' => $user->hasAnyRole(['admin', 'guru']),
             ],
             // Opsi filter modal reset. Jurusan memakai ulang prop `departemens`
             // yang sudah dimuat; kelas & industri butuh dua kueri ringan
@@ -326,6 +332,72 @@ class AttendanceMonitorController extends Controller
         return back()->with('success', $skipped === 0
             ? "{$created} murid berhasil dipresensikan."
             : "{$created} murid berhasil dipresensikan. {$skipped} dilewati karena tidak memenuhi aturan {$type}.");
+    }
+
+    /**
+     * Ekspor rekapitulasi kehadiran PKL (Hadir, Izin, Sakit, Alpha, Total)
+     * dalam format Excel untuk murid dalam cakupan role pemanggil.
+     */
+    public function exportRecap(Request $request): BinaryFileResponse
+    {
+        /** @var User $user */
+        $user = $request->user();
+
+        $departemenId = $request->integer('departemen_id') ?: null;
+        $classId = $request->integer('class_id') ?: null;
+
+        $query = $this->scopedStudents($user)
+            ->when($departemenId !== null, fn (Builder $q): Builder => $q->where('departemen_id', $departemenId))
+            ->when($classId !== null, fn (Builder $q): Builder => $q->where('class_id', $classId));
+
+        $filename = 'rekapitulasi-kehadiran-pkl-'.Carbon::today()->format('Y-m-d').'.xlsx';
+
+        return Excel::download(new AttendanceRecapExport($query), $filename);
+    }
+
+    /**
+     * Impor rekapitulasi kehadiran PKL dari file Excel untuk mengganti jumlah
+     * Hadir/Izin/Sakit/Alpha murid dalam cakupan role pemanggil.
+     */
+    public function importRecap(Request $request): RedirectResponse
+    {
+        $request->validate(
+            [
+                'file' => ['required', 'file', 'mimes:xlsx,xls,csv', 'max:5120'],
+            ],
+            [
+                'file.required' => 'Pilih file Excel rekapitulasi kehadiran terlebih dahulu.',
+                'file.file' => 'File tidak valid.',
+                'file.mimes' => 'Format file harus .xlsx, .xls, atau .csv.',
+                'file.max' => 'Ukuran file maksimal 5 MB.',
+            ],
+        );
+
+        /** @var User $user */
+        $user = $request->user();
+        $import = new AttendanceRecapImport($this->scopedStudents($user), (int) $user->id);
+
+        Excel::import($import, $request->file('file'));
+
+        if ($import->updated === 0 && $import->failed === [] && $import->skipped === []) {
+            return back()->with('error', 'Tidak ada baris data yang terbaca. Pastikan header memuat kolom NIS, Hadir, Izin, Sakit, Alpha.');
+        }
+
+        $parts = ["{$import->updated} murid diperbarui."];
+        if ($import->skipped !== []) {
+            $parts[] = count($import->skipped).' dilewati.';
+        }
+        if ($import->failed !== []) {
+            $parts[] = count($import->failed).' gagal.';
+        }
+
+        $summary = implode(' ', $parts);
+
+        if ($import->updated === 0 && $import->failed !== []) {
+            return back()->with('error', $summary.' '.$import->failed[0]);
+        }
+
+        return back()->with('success', "Import rekapitulasi selesai: {$summary}");
     }
 
     /**

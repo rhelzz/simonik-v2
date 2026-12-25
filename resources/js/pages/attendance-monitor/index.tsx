@@ -1,6 +1,13 @@
-import { Link } from '@inertiajs/react';
-import { ChevronRight, Fingerprint, Network } from 'lucide-react';
-import { Trash2 } from 'lucide-react';
+import { Link, useForm } from '@inertiajs/react';
+import {
+    ChevronRight,
+    Download,
+    Fingerprint,
+    Network,
+    Trash2,
+    Upload,
+    X,
+} from 'lucide-react';
 import { useState } from 'react';
 import { classes } from '@/actions/App/Http/Controllers/AttendanceMonitorController';
 import { DailyRoster } from '@/components/attendance-monitor/daily-roster';
@@ -37,7 +44,12 @@ type Props = {
     };
     filterIndustries: ResetOption[];
     dateLabel: string;
-    can: { proxyAttendance: boolean; reset: boolean };
+    can: {
+        proxyAttendance: boolean;
+        reset: boolean;
+        exportRecap: boolean;
+        importRecap: boolean;
+    };
     classOptions: ResetOption[];
     industryOptions: ResetOption[];
 };
@@ -56,22 +68,60 @@ export default function AttendanceMonitorIndex({
     industryOptions,
 }: Props) {
     const [resetOpen, setResetOpen] = useState(false);
+    const [importOpen, setImportOpen] = useState(false);
+    const importForm = useForm<{ file: File | null }>({ file: null });
+
+    function submitImport(event: React.FormEvent) {
+        event.preventDefault();
+
+        importForm.post('/monitoring/absen/rekap/import', {
+            forceFormData: true,
+            preserveScroll: true,
+            onSuccess: () => {
+                importForm.reset();
+                setImportOpen(false);
+            },
+        });
+    }
 
     return (
         <AppLayout title="Data Absen">
             <div className="flex flex-wrap items-center justify-between gap-3">
                 <Breadcrumb items={[{ label: 'Data Absen' }]} />
 
-                {can.reset && (
-                    <button
-                        type="button"
-                        onClick={() => setResetOpen(true)}
-                        className="inline-flex items-center gap-2 rounded-xl border border-red-500/30 px-4 py-2 text-sm font-semibold text-red-500 transition-colors hover:bg-red-500/10"
-                    >
-                        <Trash2 className="size-4" />
-                        Reset data absen
-                    </button>
-                )}
+                <div className="flex flex-wrap items-center gap-2">
+                    {can.exportRecap && (
+                        <a
+                            href="/monitoring/absen/rekap/export"
+                            className="inline-flex items-center gap-2 rounded-xl border border-line bg-surface px-4 py-2 text-sm font-semibold text-ink transition-colors hover:bg-canvas"
+                        >
+                            <Download className="size-4" />
+                            Export Rekap Excel
+                        </a>
+                    )}
+
+                    {can.importRecap && (
+                        <button
+                            type="button"
+                            onClick={() => setImportOpen(true)}
+                            className="inline-flex items-center gap-2 rounded-xl bg-primary px-4 py-2 text-sm font-semibold text-white transition-colors hover:bg-primary-hover"
+                        >
+                            <Upload className="size-4" />
+                            Import Rekap Excel
+                        </button>
+                    )}
+
+                    {can.reset && (
+                        <button
+                            type="button"
+                            onClick={() => setResetOpen(true)}
+                            className="inline-flex items-center gap-2 rounded-xl border border-red-500/30 px-4 py-2 text-sm font-semibold text-red-500 transition-colors hover:bg-red-500/10"
+                        >
+                            <Trash2 className="size-4" />
+                            Reset data absen
+                        </button>
+                    )}
+                </div>
             </div>
 
             <div className="mt-4">
@@ -154,6 +204,96 @@ export default function AttendanceMonitorIndex({
                     </div>
                 )}
             </section>
+
+            {can.importRecap && importOpen && (
+                <div className="fixed inset-0 z-50 flex items-center justify-center bg-black/50 p-4">
+                    <div className="w-full max-w-md rounded-3xl bg-surface p-6 shadow-xl">
+                        <div className="flex items-start justify-between gap-3">
+                            <div>
+                                <h3 className="text-base font-bold text-ink">
+                                    Import Rekapitulasi Kehadiran
+                                </h3>
+                                <p className="mt-1 text-sm text-muted">
+                                    Unggah file Excel hasil export untuk
+                                    memperbarui jumlah Hadir, Izin, Sakit, dan
+                                    Alpha siswa dalam cakupan Anda.
+                                </p>
+                            </div>
+                            <button
+                                type="button"
+                                onClick={() => {
+                                    setImportOpen(false);
+                                    importForm.clearErrors();
+                                }}
+                                className="grid size-8 shrink-0 place-items-center rounded-lg text-muted transition-colors hover:bg-canvas hover:text-ink"
+                                aria-label="Tutup"
+                            >
+                                <X className="size-4" />
+                            </button>
+                        </div>
+
+                        <form onSubmit={submitImport} className="mt-5 space-y-4">
+                            <div>
+                                <label
+                                    htmlFor="recap-file"
+                                    className="mb-1.5 block text-xs font-semibold text-muted"
+                                >
+                                    File Excel (.xlsx, .xls, .csv)
+                                </label>
+                                <input
+                                    id="recap-file"
+                                    type="file"
+                                    accept=".xlsx,.xls,.csv"
+                                    onChange={(event) =>
+                                        importForm.setData(
+                                            'file',
+                                            event.target.files?.[0] ?? null,
+                                        )
+                                    }
+                                    className="block w-full rounded-xl border border-line bg-canvas/40 px-3 py-2 text-sm text-ink file:mr-3 file:rounded-lg file:border-0 file:bg-primary/10 file:px-3 file:py-1.5 file:text-xs file:font-semibold file:text-primary hover:file:bg-primary/20"
+                                />
+                                {importForm.errors.file && (
+                                    <p className="mt-1.5 text-xs font-medium text-red-500">
+                                        {importForm.errors.file}
+                                    </p>
+                                )}
+                                <p className="mt-2 text-xs text-muted">
+                                    Bukti absen asli (foto &amp; GPS) tetap
+                                    aman dan tidak dihapus. Nilai rekap baru
+                                    otomatis diterapkan pada ekspor dan rapor
+                                    Penilaian PKL.
+                                </p>
+                            </div>
+
+                            <div className="flex items-center justify-end gap-2">
+                                <button
+                                    type="button"
+                                    onClick={() => {
+                                        setImportOpen(false);
+                                        importForm.clearErrors();
+                                    }}
+                                    className="rounded-xl border border-line px-4 py-2 text-sm font-semibold text-muted transition-colors hover:bg-canvas hover:text-ink"
+                                >
+                                    Batal
+                                </button>
+                                <button
+                                    type="submit"
+                                    disabled={
+                                        importForm.processing ||
+                                        importForm.data.file === null
+                                    }
+                                    className="inline-flex items-center gap-2 rounded-xl bg-primary px-4 py-2 text-sm font-semibold text-white transition-colors hover:bg-primary-hover disabled:cursor-not-allowed disabled:opacity-60"
+                                >
+                                    <Upload className="size-4" />
+                                    {importForm.processing
+                                        ? 'Mengimpor…'
+                                        : 'Import'}
+                                </button>
+                            </div>
+                        </form>
+                    </div>
+                </div>
+            )}
 
             {can.reset && (
                 <ResetAttendanceModal

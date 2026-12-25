@@ -31,15 +31,28 @@ trait SummarizesStudentPerformance
      */
     protected function performance(Student $student): array
     {
-        $statusCounts = $student->attendances()
-            ->selectRaw('lower(status) as label, count(*) as total')
-            ->groupBy('label')
-            ->pluck('total', 'label');
+        $recap = $student->attendanceRecap()->first();
+        if ($recap !== null) {
+            $hadirDays = $recap->hadir;
+            $izinCount = $recap->izin;
+            $sakitCount = $recap->sakit;
+            $alphaCount = $recap->alpha;
+            $attendanceTotal = $hadirDays + $izinCount + $sakitCount + $alphaCount;
+        } else {
+            $statusCounts = $student->attendances()
+                ->selectRaw('lower(status) as label, count(*) as total')
+                ->groupBy('label')
+                ->pluck('total', 'label');
 
-        $hadirDays = $student->attendances()
-            ->countedPresent()
-            ->distinct()
-            ->count('date');
+            $hadirDays = $student->attendances()
+                ->countedPresent()
+                ->distinct()
+                ->count('date');
+            $izinCount = (int) $statusCounts->get('izin', 0);
+            $sakitCount = (int) $statusCounts->get('sakit', 0);
+            $alphaCount = (int) $statusCounts->get('alpha', 0);
+            $attendanceTotal = $student->attendances()->count();
+        }
 
         $journalDays = $student->activities()->distinct()->count('date');
         $effectiveDays = $this->effectiveWorkdays($student, $hadirDays, $journalDays);
@@ -55,10 +68,10 @@ trait SummarizesStudentPerformance
         return [
             'attendance' => [
                 'hadir' => $hadirDays,
-                'izin' => (int) $statusCounts->get('izin', 0),
-                'sakit' => (int) $statusCounts->get('sakit', 0),
-                'alpha' => (int) $statusCounts->get('alpha', 0),
-                'total' => $student->attendances()->count(),
+                'izin' => $izinCount,
+                'sakit' => $sakitCount,
+                'alpha' => $alphaCount,
+                'total' => $attendanceTotal,
             ],
             'journal' => [
                 'total' => $journalTotal,
